@@ -1,6 +1,6 @@
 # Not strict: pillow-heif is only partly typed.
 # pyright: standard
-"""Read photos and write cutouts.
+"""Read photos and turn cutouts into PNGs.
 
 This is the only module that uses pyvips and pillow-heif. Its functions can be called
 from any thread, also with the same image at the same time.
@@ -15,6 +15,8 @@ import pyvips
 from PIL.Image import Exif
 
 MM_PER_INCH = 25.4
+# Pixels that cropping leaves around the visible part of a cutout
+CROP_MARGIN = 16
 
 # Only for file dialogs. Reading recognizes the format from the content.
 PHOTO_SUFFIXES = (".jpg", ".jpeg", ".heic", ".heif", ".hif", ".png", ".tif", ".tiff")
@@ -43,6 +45,10 @@ pyvips.cache_set_max(0)
 
 class PhotoError(Exception):
     """A photo cannot be read. The message is a reason for the user, without the file name."""
+
+
+class CutoutError(Exception):
+    """A cutout cannot be exported. The message is a reason for the user, without the file name."""
 
 
 def read_image(path: Path) -> pyvips.Image:
@@ -92,30 +98,25 @@ def scale_pixels(pixels: bytes, size: tuple[int, int], new_size: tuple[int, int]
 
 
 def scale_mask(mask: bytes, size: tuple[int, int], new_size: tuple[int, int]) -> bytes:
-    """Stretch a mask in the format of write_cutout from one (width, height) to another."""
+    """Stretch a mask in the format of cutout_png from one (width, height) to another."""
     image = pyvips.Image.new_from_memory(mask, *size, 1, "ushort")
     return bytes(_resize(image, new_size).write_to_memory())
 
 
-def write_cutout(image: pyvips.Image, mask: bytes, path: Path) -> None:
-    """Write a photo as PNG, with a mask as its transparency.
+def cutout_png(image: pyvips.Image, mask: bytes, *, crop: bool) -> bytes:
+    """Return a photo as the content of a PNG file, with a mask as its transparency.
 
     The mask holds one 16 bit value in native byte order per pixel, row by row. It is multiplied
-    with the transparency that the photo already has.
+    with the transparency that the photo already has. Cropping removes empty areas up to a margin
+    around everything that is not fully transparent.
     The PNG has the bit depth, color profile and resolution of the photo, but no other metadata.
-    CMYK photos are converted to sRGB, because PNG cannot store CMYK.
+    CMYK photos are converted to sRGB, because PNG cannot store CMYK. Raises CutoutError if
+    nothing is visible or the PNG cannot be made.
     """
-    alpha = pyvips.Image.new_from_memory(mask, image.width, image.height, 1, "ushort")
-    color, photo_alpha = _split_alpha(image)
-    if photo_alpha is not None:
-        opaque = 255 if photo_alpha.format == "uchar" else 65535
-        alpha = (alpha * photo_alpha / opaque).rint().cast("ushort")
-    if image.format == "uchar":
-        alpha = _to_8_bit(alpha)
-    if image.interpretation == "cmyk":
-        color = _to_srgb(color, 8 if image.format == "uchar" else 16)
-    # Other metadata can contain the position of the photo, or an orientation that no longer fits.
-    color.bandjoin(alpha).pngsave(str(path), keep=pyvips.enums.ForeignKeep.ICC)
+    try:
+        return _cutout_png(image, mask, crop)
+    except pyvips.Error as error:
+        raise CutoutError("The PNG could not be created") from error
 
 
 def color_profile(image: pyvips.Image) -> bytes | None:
@@ -129,6 +130,39 @@ def color_profile(image: pyvips.Image) -> bytes | None:
 def dpi(image: pyvips.Image) -> tuple[float, float]:
     """Return the horizontal and vertical resolution."""
     return image.xres * MM_PER_INCH, image.yres * MM_PER_INCH
+
+
+def _cutout_png(image: pyvips.Image, mask: bytes, crop: bool) -> bytes:
+    alpha = pyvips.Image.new_from_memory(mask, image.width, image.height, 1, "ushort")
+    color, photo_alpha = _split_alpha(image)
+    if photo_alpha is not None:
+        opaque = 255 if photo_alpha.format == "uchar" else 65535
+        alpha = (alpha * photo_alpha / opaque).rint().cast("ushort")
+    if image.format == "uchar":
+        alpha = _to_8_bit(alpha)
+    # line_art turns off a filter that would miss single pixels.
+    left, top, width, height = alpha.find_trim(background=[0], threshold=0, line_art=True)
+    if not width or not height:
+        raise CutoutError("The cutout is completely transparent")
+    if image.interpretation == "cmyk":
+        color = _to_srgb(color, 8 if image.format == "uchar" else 16)
+    # Image editors can bring back the colors of transparent pixels. The background can show things
+    # that are not meant for others, and it makes the file up to ten times as large.
+    cutout = (alpha > 0).ifthenelse(color, 0).bandjoin(alpha)
+    if crop:
+        right = min(left + width + CROP_MARGIN, image.width)
+        bottom = min(top + height + CROP_MARGIN, image.height)
+        left, top = max(left - CROP_MARGIN, 0), max(top - CROP_MARGIN, 0)
+        cutout = cutout.crop(left, top, right - left, bottom - top)
+    # Other metadata can contain the position of the photo, or an orientation that no longer fits.
+    # Levels above 3 take longer for almost the same size, and "sub" was the best filter for photos.
+    return bytes(
+        cutout.pngsave_buffer(
+            keep=pyvips.enums.ForeignKeep.ICC,
+            compression=3,
+            filter=pyvips.enums.ForeignPngFilter.SUB,
+        )
+    )
 
 
 def _split_alpha(image: pyvips.Image) -> tuple[pyvips.Image, pyvips.Image | None]:

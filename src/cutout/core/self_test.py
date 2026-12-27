@@ -10,7 +10,7 @@ import tempfile
 from array import array
 from pathlib import Path
 
-from cutout.core.image_files import color_profile, dpi, read_image, write_cutout
+from cutout.core.image_files import color_profile, cutout_png, dpi, read_image
 
 DATA_DIR = Path(__file__).parent / "self_test_data"
 SIZE = 32
@@ -57,11 +57,11 @@ def check_sample(name: str, bits: int, output_dir: Path) -> list[str]:
 
     mask = sample_mask()
     output = output_dir / f"{name}.png"
-    write_cutout(photo, mask.tobytes(), output)
+    output.write_bytes(cutout_png(photo, mask.tobytes(), crop=False))
     cutout = read_image(output)
     expected = array("H")
     for index, alpha in enumerate(mask):
-        expected.extend(pixels[index * 3 : index * 3 + 3])
+        expected.extend(pixels[index * 3 : index * 3 + 3] if alpha else [0, 0, 0])
         expected.append(alpha)
     if cutout.format != "ushort" or cutout.write_to_memory() != expected.tobytes():
         problems.append(f"{name}: the PNG has wrong pixels")

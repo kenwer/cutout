@@ -15,6 +15,6 @@ class CutoutEngine(Protocol):
 
         The pixels are those of the whole photo as returned by srgb_pixels, and size is its
         (width, height). The mask has the same size and holds one 16 bit value in native byte
-        order per pixel, as write_cutout expects it. 0 is background and 65535 is the object.
+        order per pixel, as cutout_png expects it. 0 is background and 65535 is the object.
         """
         ...

@@ -10,12 +10,14 @@ import pyvips
 from PIL import Image
 
 from cutout.core.image_files import (
+    CROP_MARGIN,
+    CutoutError,
     PhotoError,
     color_profile,
+    cutout_png,
     dpi,
     read_image,
     srgb_pixels,
-    write_cutout,
 )
 
 # A photo that is upright only after a quarter turn clockwise.
@@ -35,6 +37,14 @@ def vips_image(
 
 def mask_for(image: pyvips.Image, value: int = OPAQUE) -> bytes:
     return array("H", [value] * image.width * image.height).tobytes()
+
+
+def write_png(image: pyvips.Image, mask: bytes, path: Path) -> None:
+    path.write_bytes(cutout_png(image, mask, crop=False))
+
+
+def read_png(content: bytes) -> pyvips.Image:
+    return pyvips.Image.new_from_buffer(content, "").copy_memory()
 
 
 def exif_data(orientation: int) -> bytes:
@@ -109,7 +119,7 @@ def test_exported_png_is_upright_and_has_no_exif(tmp_path: Path, name: str) -> N
         stored_photo().save(tmp_path / name, exif=exif_data(ROTATED), xmp=xmp)
     photo = read_image(tmp_path / name)
     output = tmp_path / "cutout.png"
-    write_cutout(photo, mask_for(photo), output)
+    write_png(photo, mask_for(photo), output)
     assert_upright(output)
     assert dpi(read_image(output)) == pytest.approx((300, 300), abs=0.02)
     content = output.read_bytes()
@@ -120,11 +130,11 @@ def test_exported_png_is_upright_and_has_no_exif(tmp_path: Path, name: str) -> N
 def test_8_bit_photo_gives_8_bit_png(tmp_path: Path) -> None:
     photo = pyvips.Image.new_from_memory(bytes(range(12)), 2, 2, 3, "uchar")
     mask = b"".join(value.to_bytes(2, "little") for value in (0, 0x1234, 0x80FF, 0xFFFF))
-    write_cutout(photo, mask, tmp_path / "cutout.png")
+    write_png(photo, mask, tmp_path / "cutout.png")
     cutout = read_image(tmp_path / "cutout.png")
     assert cutout.format == "uchar"
     assert cutout.write_to_memory() == bytes(
-        [0, 1, 2, 0, 3, 4, 5, 0x12, 6, 7, 8, 0x80, 9, 10, 11, 0xFF]
+        [0, 0, 0, 0, 3, 4, 5, 0x12, 6, 7, 8, 0x80, 9, 10, 11, 0xFF]
     )
 
 
@@ -133,11 +143,9 @@ def test_8_bit_photo_gives_8_bit_png(tmp_path: Path) -> None:
     [
         (8, 128, OPAQUE, 128),
         (8, 255, 0x80FF, 0x80),
-        (8, 0, OPAQUE, 0),
         (8, 128, 0x8000, 64),
         (16, 30000, OPAQUE, 30000),
         (16, OPAQUE, 30000, 30000),
-        (16, 30000, 0, 0),
         (16, 32768, 32768, 16384),
     ],
 )
@@ -145,9 +153,84 @@ def test_mask_is_multiplied_with_transparency(
     tmp_path: Path, bits: int, alpha: int, mask: int, expected: int
 ) -> None:
     photo = vips_image([10, 20, 30, alpha], "srgb" if bits == 8 else "rgb16", bits)
-    write_cutout(photo, mask_for(photo, mask), tmp_path / "cutout.png")
+    write_png(photo, mask_for(photo, mask), tmp_path / "cutout.png")
     cutout = read_image(tmp_path / "cutout.png")
     assert cutout(0, 0) == [10, 20, 30, expected]
+
+
+@pytest.mark.parametrize("bits", [8, 16])
+def test_color_of_transparent_pixels_is_removed(bits: int) -> None:
+    full = 255 if bits == 8 else OPAQUE
+    kind = "srgb" if bits == 8 else "rgb16"
+    visible = vips_image([10, 20, 30, full], kind, bits, (1, 1))
+    hidden = vips_image([10, 20, 30, 0], kind, bits, (1, 1))
+    photo = hidden.join(visible, "horizontal").join(visible, "horizontal")
+    cutout = read_png(cutout_png(photo, array("H", [OPAQUE, OPAQUE, 0]).tobytes(), crop=False))
+    assert [cutout(x, 0) for x in range(3)] == [[0] * 4, [10, 20, 30, full], [0] * 4]
+
+
+def cropped(mask: dict[tuple[int, int], int], bits: int = 16) -> pyvips.Image:
+    """Crop a photo of 100 x 80 pixels, whose color tells the position of each pixel."""
+    position = pyvips.Image.xyz(100, 80) + 1
+    photo = position.bandjoin(7).cast("ushort" if bits == 16 else "uchar")
+    photo = photo.copy(interpretation="rgb16" if bits == 16 else "srgb")
+    values = array("H", bytes(100 * 80 * 2))
+    for (x, y), value in mask.items():
+        values[y * 100 + x] = value
+    return read_png(cutout_png(photo, values.tobytes(), crop=True))
+
+
+@pytest.mark.parametrize(
+    ("visible", "box"),
+    [
+        ([(50, 40)], (50 - CROP_MARGIN, 40 - CROP_MARGIN, 51 + CROP_MARGIN, 41 + CROP_MARGIN)),
+        # The margin fits exactly, or is one pixel too large
+        ([(CROP_MARGIN, CROP_MARGIN)], (0, 0, 2 * CROP_MARGIN + 1, 2 * CROP_MARGIN + 1)),
+        ([(CROP_MARGIN - 1, CROP_MARGIN - 1)], (0, 0, 2 * CROP_MARGIN, 2 * CROP_MARGIN)),
+        (
+            [(99 - CROP_MARGIN, 79 - CROP_MARGIN)],
+            (99 - 2 * CROP_MARGIN, 79 - 2 * CROP_MARGIN, 100, 80),
+        ),
+        (
+            [(100 - CROP_MARGIN, 80 - CROP_MARGIN)],
+            (100 - 2 * CROP_MARGIN, 80 - 2 * CROP_MARGIN, 100, 80),
+        ),
+        ([(0, 0)], (0, 0, 1 + CROP_MARGIN, 1 + CROP_MARGIN)),
+        ([(0, 40), (99, 41)], (0, 40 - CROP_MARGIN, 100, 42 + CROP_MARGIN)),
+        ([(0, 79), (99, 0)], (0, 0, 100, 80)),
+    ],
+)
+def test_crop_keeps_visible_pixels_and_a_margin(
+    visible: list[tuple[int, int]], box: tuple[int, int, int, int]
+) -> None:
+    # The lowest opacity that is not fully transparent
+    cutout = cropped(dict.fromkeys(visible, 1))
+    left, top, right, bottom = box
+    assert (cutout.width, cutout.height) == (right - left, bottom - top)
+    for x, y in visible:
+        assert cutout(x - left, y - top) == [x + 1, y + 1, 7, 1]
+
+
+def test_crop_ignores_what_an_8_bit_png_cannot_show() -> None:
+    cutout = cropped({(0, 0): 255, (50, 40): 256}, bits=8)
+    assert (cutout.width, cutout.height) == (2 * CROP_MARGIN + 1, 2 * CROP_MARGIN + 1)
+    assert cutout(CROP_MARGIN, CROP_MARGIN) == [51, 41, 7, 1]
+
+
+def test_crop_uses_the_transparency_of_the_photo() -> None:
+    hidden = vips_image([10, 20, 30, 0], "srgb", size=(60, 50))
+    visible = vips_image([10, 20, 30, 255], "srgb", size=(10, 50))
+    photo = hidden.join(visible, "horizontal")
+    cutout = read_png(cutout_png(photo, mask_for(photo), crop=True))
+    assert (cutout.width, cutout.height) == (10 + CROP_MARGIN, 50)
+
+
+@pytest.mark.parametrize("crop", [True, False])
+@pytest.mark.parametrize(("alpha", "mask"), [(255, 0), (0, OPAQUE), (255, 255)])
+def test_completely_transparent_cutout_is_an_error(crop: bool, alpha: int, mask: int) -> None:
+    photo = vips_image([10, 20, 30, alpha], "srgb")
+    with pytest.raises(CutoutError, match="completely transparent"):
+        cutout_png(photo, mask_for(photo, mask), crop=crop)
 
 
 @pytest.mark.parametrize(
@@ -164,7 +247,7 @@ def test_grayscale_cutout(
 ) -> None:
     vips_image(pixel, interpretation, bits).tiffsave(str(tmp_path / "photo.tif"))
     photo = read_image(tmp_path / "photo.tif")
-    write_cutout(photo, mask_for(photo, 0x1234), tmp_path / "cutout.png")
+    write_png(photo, mask_for(photo, 0x1234), tmp_path / "cutout.png")
     assert read_image(tmp_path / "cutout.png")(0, 0) == expected
 
 
@@ -176,7 +259,7 @@ def test_cmyk_cutout_is_srgb(tmp_path: Path, bits: int) -> None:
     photo.tiffsave(str(tmp_path / "photo.tif"))
     photo = read_image(tmp_path / "photo.tif")
     assert color_profile(photo)
-    write_cutout(photo, mask_for(photo), tmp_path / "cutout.png")
+    write_png(photo, mask_for(photo), tmp_path / "cutout.png")
     cutout = read_image(tmp_path / "cutout.png")
     assert (cutout.bands, cutout.format) == (4, photo.format)
     assert color_profile(cutout) != color_profile(photo)
@@ -218,7 +301,7 @@ def test_srgb_pixels_use_the_color_profile(tmp_path: Path, bits: int) -> None:
     assert photo(0, 0)[0] > 100 * (1 if bits == 8 else 257)
     assert list(srgb_pixels(photo)[:4]) == pytest.approx([80, 200, 80, 255], abs=2)
     # The photo itself keeps its values and its profile.
-    write_cutout(photo, mask_for(photo), tmp_path / "cutout.png")
+    write_png(photo, mask_for(photo), tmp_path / "cutout.png")
     cutout = read_image(tmp_path / "cutout.png")
     assert cutout(0, 0)[:3] == photo(0, 0)
     assert color_profile(cutout) == color_profile(photo)
