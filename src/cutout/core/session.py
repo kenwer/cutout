@@ -67,6 +67,7 @@ class Photo:
     error: str = ""
     # False after an error while reading, as opposed to a photo without an object
     readable: bool = True
+    # The content that the mask belongs to
     file_version: tuple[int, int] | None = None
     # The running job whose result is still wanted
     job: Job | None = None
@@ -110,13 +111,9 @@ class LoadJob(Job):
         """Return a DecodedPhoto or a Failure."""
         try:
             # Read first, so that a change while the photo is read is noticed at the next load.
-            status = self.path.stat()
+            version = file_version(self.path)
             image = read_image(self.path)
-            return DecodedPhoto(
-                srgb_pixels(image),
-                (image.width, image.height),
-                (status.st_mtime_ns, status.st_size),
-            )
+            return DecodedPhoto(srgb_pixels(image), (image.width, image.height), version)
         except PhotoError as error:
             return Failure(str(error))
         except OSError as error:
@@ -211,6 +208,12 @@ class Session:
         self._current = None
         self._by_path.clear()
         self._by_file.clear()
+
+    def reload(self, photo: Photo) -> None:
+        """Load a photo again and compute a new mask, because its file has changed."""
+        photo.job = None
+        photo.decoded = None
+        photo.mask = None
 
     def start_next_job(self) -> Job | None:
         """Return the next job, which counts as running until finish is called.
@@ -321,6 +324,12 @@ class Session:
             # The job of a computing photo needs the pixels anyway, so dropping them saves nothing.
             if photo.decoded and photo not in keep and not isinstance(photo.job, ComputeJob):
                 photo.decoded = None
+
+
+def file_version(path: Path) -> tuple[int, int]:
+    """Return a value that changes when a file is written again. Raises OSError."""
+    status = path.stat()
+    return status.st_mtime_ns, status.st_size
 
 
 def _file_id(path: Path) -> tuple[int, int] | None:
