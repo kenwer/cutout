@@ -18,8 +18,11 @@ def test_importing_onnxruntime_starts_no_telemetry(tmp_path: Path) -> None:
 
 
 def test_only_one_module_imports_onnxruntime() -> None:
-    source = Path(__file__).parents[2] / "src"
-    users = [path.name for path in source.rglob("*.py") if "import onnxruntime" in path.read_text()]
+    # A test or script that imports it first would send usage data, too.
+    root = Path(__file__).parents[2]
+    files = [path for folder in ("src", "tests", "tools") for path in (root / folder).rglob("*.py")]
+    files.remove(Path(__file__))
+    users = [path.name for path in files if "import onnxruntime" in path.read_text()]
     assert users == ["onnx_session.py"]
 
 

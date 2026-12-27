@@ -1,4 +1,6 @@
-"""Check that the image libraries work, mainly inside the packaged app.
+# Not strict: onnxruntime has no type information.
+# pyright: standard
+"""Check that the native libraries work, mainly inside the packaged app.
 
 Packaging can leave out a native library, or make the app fall back to a copy
 installed on the system. Neither shows up when running from source.
@@ -8,16 +10,28 @@ import ctypes
 import sys
 import tempfile
 from array import array
+from compression import zstd
 from pathlib import Path
 
+import numpy as np
+from numpy.typing import NDArray
+
 from cutout.core.image_files import color_profile, cutout_png, dpi, read_image
+from cutout.core.onnx_session import Processor, default_processor, load_session
 
 DATA_DIR = Path(__file__).parent / "self_test_data"
 SIZE = 32
 DPI = 300
 # PNG stores whole pixels per meter, so 300 DPI cannot be kept exactly.
 DPI_TOLERANCE = 0.02
-LIBRARIES = ("libvips", "libheif")
+LIBRARIES = ("libvips", "libheif", "onnxruntime_pybind11_state")
+MODEL_NAME = "model.onnx"
+# Not symmetric, so that a flipped or transposed result is noticed
+MODEL_WEIGHTS = np.array([[1, -2, 3], [0, 4, -5], [-1, 2, -3]], np.float32)
+# CoreML calculates smaller inputs on the CPU even if it may use the GPU.
+MODEL_INPUT_SIZE = 1024
+# Rounding differs between processors.
+MODEL_TOLERANCE = 1e-4
 
 
 def sample_pixels(bits: int) -> array[int]:
@@ -72,6 +86,43 @@ def check_sample(name: str, bits: int, output_dir: Path) -> list[str]:
     return problems
 
 
+def model_input() -> NDArray[np.float32]:
+    """Return the input for the small model, with values from 0 to 1."""
+    y, x = np.indices((MODEL_INPUT_SIZE, MODEL_INPUT_SIZE))
+    return ((x * 5 + y * 3) % 17 / 16).astype(np.float32)[np.newaxis, np.newaxis]
+
+
+def model_output(values: NDArray[np.float32]) -> NDArray[np.float32]:
+    """Calculate without onnxruntime what the small model returns: a convolution and a sigmoid."""
+    windows = np.lib.stride_tricks.sliding_window_view(values, MODEL_WEIGHTS.shape, axis=(2, 3))
+    sums = (windows * MODEL_WEIGHTS).sum(axis=(-2, -1))
+    return (1 / (1 + np.exp(-sums))).astype(np.float32)
+
+
+def check_model(processor: Processor, cache: Path) -> list[str]:
+    """Run the small model on one processor and return what went wrong."""
+    values = model_input()
+    try:
+        # Otherwise the CPU could do the work of CoreML without anyone noticing.
+        session = load_session(DATA_DIR / MODEL_NAME, processor, cache, mixed=False)
+        output = np.asarray(session.run(["output"], {"input": values})[0])
+    except Exception as error:
+        # onnxruntime has no common error class.
+        return [f"{MODEL_NAME}: failed on {processor.value}: {error}"]
+    expected = model_output(values)
+    if output.shape != expected.shape or not np.allclose(output, expected, atol=MODEL_TOLERANCE):
+        return [f"{MODEL_NAME}: wrong output on {processor.value}"]
+    return []
+
+
+def check_zstd() -> list[str]:
+    """Return a problem if the compression for masks does not work."""
+    mask = sample_mask().tobytes()
+    if zstd.decompress(zstd.compress(mask)) != mask:
+        return ["zstd: decompressing returns other data"]
+    return []
+
+
 def check_libraries() -> list[str]:
     """Return which native libraries are missing or were not loaded from inside the app."""
     # Nuitka defines __compiled__ in every module it compiles.
@@ -107,6 +158,12 @@ def run() -> int:
         problems = [
             *check_sample("photo-16bit.tiff", 16, Path(folder)),
             *check_sample("photo-10bit.heif", 10, Path(folder)),
+            *(
+                problem
+                for processor in dict.fromkeys([Processor.CPU, default_processor()])
+                for problem in check_model(processor, Path(folder))
+            ),
+            *check_zstd(),
             *check_libraries(),
         ]
     print("\n".join(problems) or "Self-test passed")
