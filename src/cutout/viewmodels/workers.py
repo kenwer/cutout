@@ -13,6 +13,10 @@ logger = logging.getLogger(__name__)
 # before the first photo is computed.
 _THREADS = 3
 
+# Never deleted, because the last reference could be the one of a worker thread. It would then delete
+# the QObject while the GUI thread delivers its last signal, and crash the app.
+_stopped: set[Workers] = set()
+
 
 class Workers(QObject):
     """Runs functions on worker threads.
@@ -43,6 +47,7 @@ class Workers(QObject):
     def stop(self) -> bool:
         """Start and deliver nothing from now on, and return whether something is still running."""
         self._stopped = True
+        _stopped.add(self)
         self._executor.shutdown(wait=False, cancel_futures=True)
         return any(not future.done() for future in self._futures)
 
