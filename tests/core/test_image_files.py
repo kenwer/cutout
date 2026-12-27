@@ -1,9 +1,120 @@
+import os
+import struct
+from array import array
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pillow_heif
+import pytest
 import pyvips
+from PIL import Image
 
-from cutout.core.image_files import color_profile, dpi, read_image, write_cutout
+from cutout.core.image_files import (
+    PhotoError,
+    color_profile,
+    dpi,
+    read_image,
+    srgb_pixels,
+    write_cutout,
+)
+
+# A photo that is upright only after a quarter turn clockwise.
+STORED_SIZE = (32, 16)
+UPRIGHT_SIZE = (16, 32)
+ROTATED = 6
+OPAQUE = 65535
+
+
+def vips_image(
+    pixel: list[int], interpretation: str, bits: int = 8, size: tuple[int, int] = (4, 3)
+) -> pyvips.Image:
+    """Return an image in which all pixels are the same."""
+    image = pyvips.Image.black(*size, bands=len(pixel)) + pixel
+    return image.cast("uchar" if bits == 8 else "ushort").copy(interpretation=interpretation)
+
+
+def mask_for(image: pyvips.Image, value: int = OPAQUE) -> bytes:
+    return array("H", [value] * image.width * image.height).tobytes()
+
+
+def exif_data(orientation: int) -> bytes:
+    exif = Image.Exif()
+    exif[274] = orientation
+    exif[282] = exif[283] = 300.0
+    exif[296] = 2
+    return exif.tobytes()
+
+
+def stored_photo() -> Image.Image:
+    """Return a blue image with a red bar, which is at the right side when upright."""
+    image = Image.new("RGB", STORED_SIZE, (0, 0, 255))
+    image.paste((255, 0, 0), (0, 0, 32, 8))
+    return image
+
+
+def save_heif(path: Path, container: int, exif: int) -> None:
+    """Save a HEIF whose orientation differs between the container and the EXIF data."""
+    photo = stored_photo()
+    heif = pillow_heif.from_bytes("RGB", photo.size, photo.tobytes())
+    # pillow-heif also stores the EXIF orientation in the container.
+    heif.save(path, exif=exif_data(container), quality=-1, chroma=444, matrix_coefficients=0)
+    old, new = exif_data(container)[6:], exif_data(exif)[6:]
+    content = path.read_bytes()
+    assert content.count(old) == 1
+    path.write_bytes(content.replace(old, new))
+
+
+def assert_upright(path: Path) -> None:
+    image = read_image(path)
+    assert (image.width, image.height) == UPRIGHT_SIZE
+    pixels = srgb_pixels(image)
+    left, right = pixels[:4], pixels[15 * 4 : 16 * 4]
+    # JPEG does not keep the colors exactly.
+    assert left[2] > 250 and left[0] < 5
+    assert right[0] > 250 and right[2] < 5
+
+
+@pytest.mark.parametrize("name", ["photo.jpg", "photo.png", "photo.tif"])
+def test_rotated_photo_is_upright(tmp_path: Path, name: str) -> None:
+    stored_photo().save(tmp_path / name, exif=exif_data(ROTATED))
+    assert_upright(tmp_path / name)
+
+
+@pytest.mark.parametrize(
+    ("container", "exif"),
+    [(ROTATED, ROTATED), (ROTATED, 1), (1, ROTATED), (ROTATED, 3)],
+    ids=["both", "container only", "EXIF only", "contradicting EXIF"],
+)
+def test_rotated_heif_is_upright(tmp_path: Path, container: int, exif: int) -> None:
+    save_heif(tmp_path / "photo.heic", container, exif)
+    assert_upright(tmp_path / "photo.heic")
+
+
+@pytest.mark.parametrize("orientation", range(1, 9))
+def test_heif_exif_orientation_matches_jpeg(tmp_path: Path, orientation: int) -> None:
+    save_heif(tmp_path / "exif.heic", 1, orientation)
+    save_heif(tmp_path / "container.heic", orientation, orientation)
+    stored_photo().save(tmp_path / "photo.png", exif=exif_data(orientation))
+    expected = srgb_pixels(read_image(tmp_path / "photo.png"))
+    assert srgb_pixels(read_image(tmp_path / "exif.heic")) == expected
+    assert srgb_pixels(read_image(tmp_path / "container.heic")) == expected
+
+
+@pytest.mark.parametrize("name", ["photo.jpg", "photo.heic"])
+def test_exported_png_is_upright_and_has_no_exif(tmp_path: Path, name: str) -> None:
+    if name.endswith("heic"):
+        save_heif(tmp_path / name, ROTATED, ROTATED)
+    else:
+        xmp = b'<x:xmpmeta xmlns:x="adobe:ns:meta/"><a tiff:Orientation="6"/></x:xmpmeta>'
+        stored_photo().save(tmp_path / name, exif=exif_data(ROTATED), xmp=xmp)
+    photo = read_image(tmp_path / name)
+    output = tmp_path / "cutout.png"
+    write_cutout(photo, mask_for(photo), output)
+    assert_upright(output)
+    assert dpi(read_image(output)) == pytest.approx((300, 300), abs=0.02)
+    content = output.read_bytes()
+    assert b"eXIf" not in content
+    assert b"Orientation" not in content
 
 
 def test_8_bit_photo_gives_8_bit_png(tmp_path: Path) -> None:
@@ -17,6 +128,126 @@ def test_8_bit_photo_gives_8_bit_png(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("bits", "alpha", "mask", "expected"),
+    [
+        (8, 128, OPAQUE, 128),
+        (8, 255, 0x80FF, 0x80),
+        (8, 0, OPAQUE, 0),
+        (8, 128, 0x8000, 64),
+        (16, 30000, OPAQUE, 30000),
+        (16, OPAQUE, 30000, 30000),
+        (16, 30000, 0, 0),
+        (16, 32768, 32768, 16384),
+    ],
+)
+def test_mask_is_multiplied_with_transparency(
+    tmp_path: Path, bits: int, alpha: int, mask: int, expected: int
+) -> None:
+    photo = vips_image([10, 20, 30, alpha], "srgb" if bits == 8 else "rgb16", bits)
+    write_cutout(photo, mask_for(photo, mask), tmp_path / "cutout.png")
+    cutout = read_image(tmp_path / "cutout.png")
+    assert cutout(0, 0) == [10, 20, 30, expected]
+
+
+@pytest.mark.parametrize(
+    ("pixel", "interpretation", "bits", "expected"),
+    [
+        ([90], "b-w", 8, [90, 0x12]),
+        ([90, 255], "b-w", 8, [90, 0x12]),
+        ([30000], "grey16", 16, [30000, 0x1234]),
+        ([30000, OPAQUE], "grey16", 16, [30000, 0x1234]),
+    ],
+)
+def test_grayscale_cutout(
+    tmp_path: Path, pixel: list[int], interpretation: str, bits: int, expected: list[int]
+) -> None:
+    vips_image(pixel, interpretation, bits).tiffsave(str(tmp_path / "photo.tif"))
+    photo = read_image(tmp_path / "photo.tif")
+    write_cutout(photo, mask_for(photo, 0x1234), tmp_path / "cutout.png")
+    assert read_image(tmp_path / "cutout.png")(0, 0) == expected
+
+
+@pytest.mark.parametrize("bits", [8, 16])
+def test_cmyk_cutout_is_srgb(tmp_path: Path, bits: int) -> None:
+    ink = [200, 10, 10, 0]
+    pixel = ink if bits == 8 else [value * 257 for value in ink]
+    photo = vips_image(pixel, "cmyk", bits).icc_transform("cmyk", input_profile="cmyk", depth=bits)
+    photo.tiffsave(str(tmp_path / "photo.tif"))
+    photo = read_image(tmp_path / "photo.tif")
+    assert color_profile(photo)
+    write_cutout(photo, mask_for(photo), tmp_path / "cutout.png")
+    cutout = read_image(tmp_path / "cutout.png")
+    assert (cutout.bands, cutout.format) == (4, photo.format)
+    assert color_profile(cutout) != color_profile(photo)
+    assert list(srgb_pixels(cutout)) == pytest.approx(list(srgb_pixels(photo)), abs=1)
+
+
+@pytest.mark.parametrize(
+    ("pixel", "interpretation", "bits", "expected"),
+    [
+        ([10, 20, 30], "srgb", 8, [10, 20, 30, 255]),
+        ([10, 20, 30, 40], "srgb", 8, [10, 20, 30, 40]),
+        ([2570, 5140, 7710], "rgb16", 16, [10, 20, 30, 255]),
+        ([2570, 5140, 7710, 10280], "rgb16", 16, [10, 20, 30, 40]),
+        ([90], "b-w", 8, [90, 90, 90, 255]),
+        ([90, 40], "b-w", 8, [90, 90, 90, 40]),
+        ([23130], "grey16", 16, [90, 90, 90, 255]),
+        ([0, 0, 0, 0], "cmyk", 8, [255, 255, 255, 255]),
+        ([0, 0, 0, 0, 40], "cmyk", 8, [255, 255, 255, 40]),
+        ([0, 0, 0, 0], "cmyk", 16, [255, 255, 255, 255]),
+    ],
+)
+def test_srgb_pixels(
+    tmp_path: Path, pixel: list[int], interpretation: str, bits: int, expected: list[int]
+) -> None:
+    vips_image(pixel, interpretation, bits).tiffsave(str(tmp_path / "photo.tif"))
+    photo = read_image(tmp_path / "photo.tif")
+    assert srgb_pixels(photo) == bytes(expected) * 12
+    assert srgb_pixels(photo, (7, 5)) == bytes(expected) * 35
+
+
+@pytest.mark.parametrize("bits", [8, 16])
+def test_srgb_pixels_use_the_color_profile(tmp_path: Path, bits: int) -> None:
+    green = [value * (1 if bits == 8 else 257) for value in (80, 200, 80)]
+    photo = vips_image(green, "srgb" if bits == 8 else "rgb16", bits)
+    photo = photo.icc_transform("p3", input_profile="srgb", depth=bits)
+    photo.pngsave(str(tmp_path / "photo.png"))
+    photo = read_image(tmp_path / "photo.png")
+    # In Display P3, the same green has a clearly different value.
+    assert photo(0, 0)[0] > 100 * (1 if bits == 8 else 257)
+    assert list(srgb_pixels(photo)[:4]) == pytest.approx([80, 200, 80, 255], abs=2)
+    # The photo itself keeps its values and its profile.
+    write_cutout(photo, mask_for(photo), tmp_path / "cutout.png")
+    cutout = read_image(tmp_path / "cutout.png")
+    assert cutout(0, 0)[:3] == photo(0, 0)
+    assert color_profile(cutout) == color_profile(photo)
+
+
+@pytest.mark.parametrize("kind", ["damaged", "for RGB"])
+def test_unusable_profile_is_ignored(tmp_path: Path, kind: str) -> None:
+    rgb = vips_image([0, 0, 0], "srgb").icc_transform("srgb", input_profile="srgb")
+    profile = b"damaged" if kind == "damaged" else color_profile(rgb)
+    Image.new("L", (4, 3), 90).save(tmp_path / "photo.tif", icc_profile=profile)
+    photo = read_image(tmp_path / "photo.tif")
+    assert color_profile(photo) == profile
+    assert srgb_pixels(photo)[:4] == bytes([90, 90, 90, 255])
+
+
+def test_scaling_ignores_the_color_of_transparent_pixels() -> None:
+    red = vips_image([255, 0, 0, 255], "srgb", size=(8, 8))
+    hidden_green = vips_image([0, 255, 0, 0], "srgb", size=(8, 8))
+    pixels = srgb_pixels(red.join(hidden_green, "horizontal"), (5, 4))
+    visible = [pixels[i : i + 3] for i in range(0, len(pixels), 4) if pixels[i + 3] > 0]
+    assert set(visible) == {bytes([255, 0, 0])}
+
+
+@pytest.mark.parametrize("size", [(1, 1), (1024, 1024), (333, 77), (4999, 3)])
+def test_scaled_size_is_exact(size: tuple[int, int]) -> None:
+    photo = vips_image([10, 20, 30], "srgb", size=(701, 467))
+    assert len(srgb_pixels(photo, size)) == size[0] * size[1] * 4
+
+
 def test_8_bit_heif_without_metadata(tmp_path: Path) -> None:
     # The odd width makes libheif pad the rows.
     size = (35, 20)
@@ -28,3 +259,67 @@ def test_8_bit_heif_without_metadata(tmp_path: Path) -> None:
     assert photo.write_to_memory() == pixels
     assert color_profile(photo) is None
     assert dpi(photo) == (72, 72)
+
+
+def test_heif_with_damaged_exif_is_read(tmp_path: Path) -> None:
+    save_heif(tmp_path / "photo.heic", 1, 1)
+    content = (tmp_path / "photo.heic").read_bytes()
+    # Zero as the denominator of the resolution
+    damaged = content.replace(struct.pack(">LL", 300, 1), struct.pack(">LL", 300, 0))
+    assert damaged != content
+    (tmp_path / "photo.heic").write_bytes(damaged)
+    assert dpi(read_image(tmp_path / "photo.heic")) == (72, 72)
+
+
+def test_unreadable_photos_give_a_reason(tmp_path: Path) -> None:
+    def reason(name: str, content: bytes | None = None) -> str:
+        if content is not None:
+            (tmp_path / name).write_bytes(content)
+        with pytest.raises(PhotoError) as error:
+            read_image(tmp_path / name)
+        return str(error.value)
+
+    unsupported = "Not a JPEG, HEIF, PNG or TIFF photo"
+    damaged = "The file is damaged or its format is not supported"
+    assert reason("missing.jpg") == os.strerror(2)
+    assert reason("empty.jpg", b"") == "The file is empty"
+    assert reason("text.jpg", b"not a photo") == unsupported
+    assert reason("drawing.svg", b"<svg xmlns='http://www.w3.org/2000/svg'/>") == unsupported
+
+    noise = Image.effect_noise((200, 200), 80)
+    for name in ("photo.jpg", "photo.png", "photo.tif"):
+        noise.save(tmp_path / name)
+        content = (tmp_path / name).read_bytes()
+        assert reason(name, content[: len(content) // 2]) == damaged
+    assert reason("raw.nef", content) == unsupported
+    pillow_heif.from_pillow(noise.convert("RGB")).save(tmp_path / "photo.heic")
+    content = (tmp_path / "photo.heic").read_bytes()
+    assert reason("photo.heic", content[: len(content) // 2]) == damaged
+
+    pyvips.Image.black(4, 4, bands=3).cast("float").tiffsave(str(tmp_path / "float.tif"))
+    assert reason("float.tif") == "The color format of the photo is not supported"
+
+
+@pytest.mark.parametrize("name", ["photo.jpg", "photo.png", "photo.tif", "photo[1].jpg"])
+def test_changed_photo_is_read_again(tmp_path: Path, name: str) -> None:
+    path = tmp_path / name
+    Image.new("RGB", (8, 8), (255, 255, 255)).save(path)
+    before = path.stat()
+    old = read_image(path)
+    Image.new("RGB", (8, 8), (0, 0, 0)).save(path)
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+    assert srgb_pixels(read_image(path)) == bytes([0, 0, 0, 255]) * 64
+    assert srgb_pixels(old) == bytes([255, 255, 255, 255]) * 64
+
+
+def test_one_photo_can_be_used_by_several_threads(tmp_path: Path) -> None:
+    save_heif(tmp_path / "photo.heic", ROTATED, ROTATED)
+    photo = read_image(tmp_path / "photo.heic")
+    expected = srgb_pixels(photo, (50, 100))
+    with ThreadPoolExecutor(8) as pool:
+        shared = [pool.submit(srgb_pixels, photo, (50, 100)) for _ in range(40)]
+        paths = [tmp_path / "photo.heic"] * 40
+        read = [
+            pool.submit(lambda path: srgb_pixels(read_image(path), (50, 100)), p) for p in paths
+        ]
+        assert all(job.result() == expected for job in shared + read)
