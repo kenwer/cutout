@@ -2,6 +2,7 @@
 # pyright: standard
 """Find the main object of a photo with BiRefNet, see ADR 0002."""
 
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +18,8 @@ _MEAN = np.array([0.485, 0.456, 0.406], np.float32)
 _DEVIATION = np.array([0.229, 0.224, 0.225], np.float32)
 # The smallest opacity that is visible in an 8 bit PNG
 _MIN_OPACITY = 1 / 256
+# A file that tells that the cache of CoreML is not cut off
+_COMPLETE = "complete"
 
 
 class BiRefNet:
@@ -47,7 +50,22 @@ def load_birefnet(processor: Processor | None = None, folder: Path | None = None
     # The converted model needs 2.4 GB, but can be made again at any time. The name of the folder
     # changes with the model, because CoreML would not notice another one.
     cache = Path.home() / "Library" / "Caches" / "cutout" / "coreml" / MODEL_SHA256[:16]
-    return BiRefNet(model, processor or default_processor(), cache)
+    processor = processor or default_processor()
+    if processor is not Processor.COREML_GPU:
+        return BiRefNet(model, processor, cache)
+    remove_incomplete_cache(cache)
+    engine = BiRefNet(model, processor, cache)
+    (cache / _COMPLETE).touch()
+    return engine
+
+
+def remove_incomplete_cache(cache: Path) -> None:
+    """Delete the converted model if the app ended while CoreML was writing it.
+
+    CoreML would use it as it is, and then fail at every start.
+    """
+    if cache.exists() and not (cache / _COMPLETE).exists():
+        shutil.rmtree(cache)
 
 
 def model_input(pixels: bytes) -> NDArray[np.float32]:
