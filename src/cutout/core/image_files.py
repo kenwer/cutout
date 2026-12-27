@@ -212,7 +212,9 @@ def _read_heif(data: bytes) -> pyvips.Image:
     names, _, depth = heif.mode.partition(";")
     bands = len(names)
     row_size = width * bands * (2 if depth else 1)
-    pixels = bytes(heif.data or b"")
+    # This is the memory of pillow-heif. It is safe to share, because _upright copies the pixels
+    # before this function returns.
+    pixels = heif.data or b""
     if heif.stride != row_size:
         starts = range(0, height * heif.stride, heif.stride)
         pixels = b"".join(pixels[start : start + row_size] for start in starts)

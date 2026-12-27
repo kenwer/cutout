@@ -1,3 +1,4 @@
+import gc
 import os
 import struct
 from array import array
@@ -406,3 +407,29 @@ def test_one_photo_can_be_used_by_several_threads(tmp_path: Path) -> None:
             pool.submit(lambda path: srgb_pixels(read_image(path), (50, 100)), p) for p in paths
         ]
         assert all(job.result() == expected for job in shared + read)
+
+
+def test_heif_pixels_outlive_the_file_and_the_decoder(tmp_path: Path) -> None:
+    # Large enough that freed memory is soon used again
+    size = (1001, 700)
+
+    def save(name: str, start: int) -> bytes:
+        pixels = bytes((start + index) % 251 for index in range(size[0] * size[1] * 3))
+        heif = pillow_heif.from_bytes("RGB", size, pixels)
+        heif.save(tmp_path / name, quality=-1, chroma=444, matrix_coefficients=0)
+        return pixels
+
+    expected = save("photo.heic", 0)
+    save("other.heic", 100)
+    photo = read_image(tmp_path / "photo.heic")
+    (tmp_path / "photo.heic").unlink()
+    gc.collect()
+
+    def read_other(_: int) -> bool:
+        read_image(tmp_path / "other.heic")
+        return True
+
+    with ThreadPoolExecutor(8) as pool:
+        others = pool.map(read_other, range(16))
+        same = pool.map(lambda _: photo.copy().write_to_memory() == expected, range(64))
+        assert all(others) and all(same)

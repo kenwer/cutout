@@ -16,3 +16,7 @@
 - [Dev] Cutout engine that finds the main object of a photo with BiRefNet
 - [Dev] Cutouts can be cropped and saved as PNG without replacing other files
 - [Dev] Session that holds many photos and decides which one is loaded and computed next
+
+### Changed
+
+- [Dev] Reading HEIF photos needs slightly less memory
