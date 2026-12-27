@@ -16,6 +16,9 @@ from PIL.Image import Exif
 
 MM_PER_INCH = 25.4
 
+# Only for file dialogs. Reading recognizes the format from the content.
+PHOTO_SUFFIXES = (".jpg", ".jpeg", ".heic", ".heif", ".hif", ".png", ".tif", ".tiff")
+
 _VIPS_SIGNATURES = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
 _TIFF_SIGNATURES = (b"II*\0", b"MM\0*", b"II+\0", b"MM\0+")
 _TIFF_SUFFIXES = {".tif", ".tiff"}

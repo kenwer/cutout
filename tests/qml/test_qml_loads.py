@@ -11,13 +11,16 @@ import pytest
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from pytestqt.qtbot import QtBot
 
-import cutout.viewmodels  # noqa: F401
 from cutout.app import QML_DIR
+from cutout.viewmodels import ViewTransformModel
 
 QML_FILES = sorted(QML_DIR.rglob("*.qml"))
 
 # Values for files whose root object has required properties, by file name.
-INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {}
+INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
+    "ActionButton.qml": {"shortcutText": "Ctrl+A"},
+    "PhotoCanvas.qml": {"view": ViewTransformModel(), "tiles": []},
+}
 
 
 @pytest.mark.parametrize("path", QML_FILES, ids=lambda path: path.name)
