@@ -1,0 +1,125 @@
+[project]
+name = "cutout"
+version = "0.1.0"
+description = "Cutout desktop application"
+readme = "README.md"
+authors = [
+    { name = "Ken Werner" }
+]
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+dependencies = [
+    "pyside6-essentials>=6.12.1",
+]
+
+[project.scripts]
+cutout = "cutout.app:main"
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "import-linter>=2.18",
+    "poethepoet>=0.49.0",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "pytest-qt>=4.5.0",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
+]
+# Only the build task needs this, so a plain `uv sync` does not install it
+build = [
+    "nuitka>=4.4.1",
+]
+
+[tool.uv]
+# The lint task runs `uv check`, a preview command of recent uv releases
+required-version = ">=0.14"
+# Ignore system Pythons, so every environment uses the uv-managed Python that .python-version names
+python-preference = "only-managed"
+
+[tool.poe.tasks]
+run = { cmd = "python -m cutout", help = "Run the app" }
+screenshot = { cmd = "python tools/qml.py screenshot", help = "Render the main window to build/screenshots" }
+test = { cmd = "pytest", help = "Run the tests, extra arguments go to pytest" }
+build = { cmd = "uv run --locked --group build python tools/build.py", help = "Build a standalone app in dist" }
+
+[tool.poe.tasks.format]
+help = "Format and autofix Python and QML"
+ignore_fail = "return_non_zero"
+sequence = [
+    { cmd = "ruff check --fix" },
+    { cmd = "ruff format" },
+    { cmd = "python tools/qml.py format" },
+]
+
+# The sequences below run every check even after a failure, so that one run
+# reports all problems.
+[tool.poe.tasks.lint]
+help = "Run all static checks"
+ignore_fail = "return_non_zero"
+sequence = [
+    { cmd = "ruff check" },
+    { cmd = "ruff format --check" },
+    { cmd = "pyright" },
+    { cmd = "uv check --preview-features check-command" },
+    { cmd = "lint-imports" },
+    { cmd = "python tools/qml.py lint" },
+    { cmd = "python tools/qml.py check-format" },
+]
+
+[tool.poe.tasks.gate]
+help = "Everything that must pass before a task can land"
+ignore_fail = "return_non_zero"
+sequence = ["lint", "test"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# ANN requires type annotations, which pyright only does in strict mode, so not for tests and tools.
+select = ["ANN", "B", "E", "F", "I", "PTH", "RUF", "SIM", "UP", "W"]
+
+[tool.pyright]
+include = ["src", "tests", "tools"]
+typeCheckingMode = "standard"
+# Strict-mode rules that cost nothing to keep: they flag checks the types already rule out
+reportUnnecessaryComparison = "error"
+reportUnnecessaryContains = "error"
+reportUnnecessaryIsInstance = "error"
+reportUnnecessaryCast = "error"
+# A bare dict or list leaves the types of its items unknown
+reportMissingTypeArgument = "error"
+# A module that cannot be strict, as it uses an untyped library, opts out with a
+# "# pyright: standard" line at its top, below a "# Not strict:" comment that says why.
+strict = ["src/cutout"]
+
+[tool.ty.environment]
+root = ["src", "tools"]
+
+[tool.ty.analysis]
+# Only the build group installs Nuitka
+allowed-unresolved-imports = ["nuitka.**"]
+
+[tool.pytest]
+testpaths = ["tests"]
+strict = true
+filterwarnings = ["error"]
+addopts = ["--import-mode=importlib"]
+qt_api = "pyside6"
+qt_log_level_fail = "WARNING"
+# Depends on machine speed and only concerns the offscreen platform.
+qt_log_ignore = ["Populating font family aliases took"]
+
+[tool.importlinter]
+root_package = "cutout"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "core does not depend on Qt or the UI"
+type = "forbidden"
+source_modules = ["cutout.core"]
+forbidden_modules = ["PySide6", "shiboken6", "cutout.viewmodels", "cutout.app"]

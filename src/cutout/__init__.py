@@ -1,0 +1,1 @@
+"""Cutout desktop application."""
