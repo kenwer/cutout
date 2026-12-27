@@ -85,6 +85,18 @@ def srgb_pixels(image: pyvips.Image, size: tuple[int, int] | None = None) -> byt
     return bytes(pixels.write_to_memory())
 
 
+def scale_pixels(pixels: bytes, size: tuple[int, int], new_size: tuple[int, int]) -> bytes:
+    """Stretch pixels in the format of srgb_pixels from one (width, height) to another."""
+    image = pyvips.Image.new_from_memory(pixels, *size, 4, "uchar").copy(interpretation="srgb")
+    return bytes(_resize(image, new_size).write_to_memory())
+
+
+def scale_mask(mask: bytes, size: tuple[int, int], new_size: tuple[int, int]) -> bytes:
+    """Stretch a mask in the format of write_cutout from one (width, height) to another."""
+    image = pyvips.Image.new_from_memory(mask, *size, 1, "ushort")
+    return bytes(_resize(image, new_size).write_to_memory())
+
+
 def write_cutout(image: pyvips.Image, mask: bytes, path: Path) -> None:
     """Write a photo as PNG, with a mask as its transparency.
 

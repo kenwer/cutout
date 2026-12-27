@@ -4,6 +4,7 @@
 
 - [Run from source](#run-from-source)
 - [Development commands](#development-commands)
+- [Cutout model](#cutout-model)
 - [Build a standalone app](#build-a-standalone-app)
 - [Code layout](#code-layout)
 
@@ -25,6 +26,21 @@ uv run poe run
 | `uv run poe gate` | Run all static checks and the tests |
 | `uv run poe screenshot` | Render the main window to `build/screenshots` |
 | `uv run poe build` | Build a standalone app in `dist` |
+
+## Cutout model
+The model that computes the cutouts is not part of this repository, and the app cannot download it yet. Without it everything else works, and the test with the real model is skipped.
+
+To use it, download [model.onnx](https://huggingface.co/ZhengPeng7/BiRefNet-V2-DIS5K/resolve/aac41a2f9b42a1a43b6b386f938c8dfbad41e91f/onnx/model.onnx) (1.25 GB) after reading its [MIT license](https://huggingface.co/ZhengPeng7/BiRefNet-V2-DIS5K/blob/aac41a2f9b42a1a43b6b386f938c8dfbad41e91f/LICENSE) and the [DINOv3 License](https://huggingface.co/ZhengPeng7/BiRefNet-V2-DIS5K/blob/aac41a2f9b42a1a43b6b386f938c8dfbad41e91f/LICENSE-DINOv3.md). Save it, or a link to it, as `BiRefNet-V2-DIS5K.onnx` in this folder:
+
+| Platform | Folder |
+| --- | --- |
+| macOS | `~/Library/Application Support/Cutout` |
+| Windows | `%LOCALAPPDATA%\Cutout` |
+| Linux | `$XDG_DATA_HOME/cutout`, by default `~/.local/share/cutout` |
+
+The tests then also run the real model, which takes about 20 seconds and up to 18 GB of memory. Leave this out with `uv run poe test -m "not real_model"`.
+
+On macOS, CoreML keeps a converted copy of the model (2.4 GB) in `~/Library/Caches/cutout/coreml`. It can be deleted at any time and is then made again.
 
 ## Build a standalone app
 `uv run poe build` compiles the app with [Nuitka](https://nuitka.net) for the platform it runs on. It needs a C compiler: the Xcode Command Line Tools on macOS, Visual Studio with the C++ workload on Windows, or GCC and `patchelf` on Linux.

@@ -1,0 +1,80 @@
+# Not strict: onnxruntime has no type information.
+# pyright: standard
+"""Find the main object of a photo with BiRefNet, see ADR 0002."""
+
+from pathlib import Path
+
+import numpy as np
+from numpy.typing import NDArray
+
+from cutout.core.image_files import scale_mask, scale_pixels
+from cutout.core.model_file import MODEL_SHA256, find_model
+from cutout.core.onnx_session import Processor, default_processor, load_session
+
+MODEL_SIZE = (1024, 1024)
+# The colors the model was trained with
+_MEAN = np.array([0.485, 0.456, 0.406], np.float32)
+_DEVIATION = np.array([0.229, 0.224, 0.225], np.float32)
+# The smallest opacity that is visible in an 8 bit PNG
+_MIN_OPACITY = 1 / 256
+
+
+class BiRefNet:
+    """A loaded BiRefNet model, which is a CutoutEngine.
+
+    It needs about 10 GB of memory on the CPU and 18 GB with CoreML.
+    """
+
+    def __init__(self, model: Path, processor: Processor, coreml_cache: Path) -> None:
+        self._session = load_session(model, processor, coreml_cache)
+
+    def find_object(self, pixels: bytes, size: tuple[int, int]) -> bytes | None:
+        """Return the mask of the main object, or None if the photo shows no object."""
+        inputs = {"input_image": model_input(scale_pixels(pixels, size, MODEL_SIZE))}
+        logits = self._session.run(["output_image"], inputs)[0]
+        opacity = 1 / (1 + np.exp(-np.asarray(logits, np.float32)[0, 0]))
+        if not shows_object(opacity):
+            return None
+        return scale_mask(mask_from_opacity(opacity), MODEL_SIZE, size)
+
+
+def load_birefnet(processor: Processor | None = None, folder: Path | None = None) -> BiRefNet:
+    """Check and load the model, by default from the folder for app data.
+
+    This takes several seconds. Raises a ModelError if there is no intact model file.
+    """
+    model = find_model(folder)
+    # The converted model needs 2.4 GB, but can be made again at any time. The name of the folder
+    # changes with the model, because CoreML would not notice another one.
+    cache = Path.home() / "Library" / "Caches" / "cutout" / "coreml" / MODEL_SHA256[:16]
+    return BiRefNet(model, processor or default_processor(), cache)
+
+
+def model_input(pixels: bytes) -> NDArray[np.float32]:
+    """Convert pixels in the size of the model to its input.
+
+    Transparent pixels become the mean color, because their hidden color can be anything.
+    """
+    width, height = MODEL_SIZE
+    image = np.frombuffer(pixels, np.uint8).reshape(height, width, 4).astype(np.float32) / 255
+    color = (image[..., :3] - _MEAN) / _DEVIATION * image[..., 3:]
+    return color.transpose(2, 0, 1)[np.newaxis].astype(np.float32)
+
+
+def mask_from_opacity(opacity: NDArray[np.float32]) -> bytes:
+    """Convert opacities from 0 to 1 to a 16 bit mask.
+
+    The model never returns exactly 0. Without a limit, a cutout could not be cropped, because
+    invisible traces of the background are spread over the whole photo.
+    """
+    visible = np.where(opacity < _MIN_OPACITY, 0, opacity)
+    return np.rint(visible * 65535).astype(np.uint16).tobytes()
+
+
+def shows_object(opacity: NDArray[np.float32]) -> bool:
+    """Tell from the output of the model whether it has found an object.
+
+    The model is almost always certain. In all test photos the highest opacity was either below
+    0.003 or above 0.97, also for very small objects, so the exact limit does not matter.
+    """
+    return bool(opacity.max() > 0.5)

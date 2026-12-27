@@ -10,6 +10,8 @@ license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
+    "numpy>=2.5.5",
+    "onnxruntime>=1.32.0",
     "pillow-heif>=1.9.0",
     "pyside6-essentials>=6.12.1",
     "pyvips[binary]>=3.2.0",
@@ -88,6 +90,8 @@ select = ["ANN", "B", "E", "F", "I", "PTH", "RUF", "SIM", "UP", "W"]
 [tool.pyright]
 include = ["src", "tests", "tools"]
 typeCheckingMode = "standard"
+# Setting this replaces the default, which is src
+extraPaths = ["src", "tests"]
 # Strict-mode rules that cost nothing to keep: they flag checks the types already rule out
 reportUnnecessaryComparison = "error"
 reportUnnecessaryContains = "error"
@@ -100,7 +104,7 @@ reportMissingTypeArgument = "error"
 strict = ["src/cutout"]
 
 [tool.ty.environment]
-root = ["src", "tools"]
+root = ["src", "tools", "tests"]
 
 [tool.ty.analysis]
 # Only the build group installs Nuitka
@@ -108,6 +112,9 @@ allowed-unresolved-imports = ["nuitka.**"]
 
 [tool.pytest]
 testpaths = ["tests"]
+# For helpers that several test files use
+pythonpath = ["tests"]
+markers = ["real_model: runs the real cutout model, which needs up to 18 GB of memory"]
 strict = true
 filterwarnings = ["error"]
 addopts = ["--import-mode=importlib"]
