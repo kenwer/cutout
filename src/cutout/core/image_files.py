@@ -6,6 +6,8 @@ This is the only module that uses pyvips and pillow-heif. Its functions can be c
 from any thread, also with the same image at the same time.
 """
 
+import re
+import struct
 from contextlib import suppress
 from math import inf
 from pathlib import Path
@@ -13,6 +15,9 @@ from pathlib import Path
 import pillow_heif
 import pyvips
 from PIL.Image import Exif
+from pillow_heif import HeifColorPrimaries, HeifMatrixCoefficients, HeifTransferCharacteristics
+
+from cutout.core.color_profiles import nclx_profile
 
 MM_PER_INCH = 25.4
 # Pixels that cropping leaves around the visible part of a cutout
@@ -26,6 +31,7 @@ _TIFF_SIGNATURES = (b"II*\0", b"MM\0*", b"II+\0", b"MM\0+")
 _TIFF_SUFFIXES = {".tif", ".tiff"}
 _HEIF_SIGNATURE = b"ftyp"
 _HEIF_ROTATION_BOXES = (b"\0\0\0\x09irot", b"\0\0\0\x09imir")
+_HEIF_NCLX_BOX = re.compile(rb"(colrnclx)(.{6})", re.DOTALL)
 _HEIF_ERRORS = (ValueError, EOFError, SyntaxError, RuntimeError, OSError)
 _PHOTO_COLORS = {"b-w", "grey16", "srgb", "rgb16", "cmyk"}
 
@@ -206,7 +212,7 @@ def _upright(image: pyvips.Image) -> pyvips.Image:
 
 
 def _read_heif(data: bytes) -> pyvips.Image:
-    heif = pillow_heif.open_heif(data, convert_hdr_to_8bit=False)
+    heif = _open_heif(data)
     width, height = heif.size
     # Modes are band names, followed by ";16" for photos with more than 8 bits.
     names, _, depth = heif.mode.partition(";")
@@ -226,6 +232,11 @@ def _read_heif(data: bytes) -> pyvips.Image:
     exif = _parse_exif(heif.info.get("exif"))
     xres, yres = _exif_resolution(exif)
     image = image.copy(interpretation=color if bands >= 3 else grey, xres=xres, yres=yres)
+    # pillow-heif gives the nclx values only if there is no ICC profile. libheif has already applied
+    # their matrix and range.
+    nclx = heif.info.get("nclx_profile")
+    if nclx and bands >= 3:
+        heif.info["icc_profile"] = nclx_profile(nclx)
     if profile := heif.info.get("icc_profile"):
         image.set_type(pyvips.GValue.blob_type, _ICC_FIELD, profile)
     if heif.premultiplied_alpha:
@@ -238,6 +249,27 @@ def _read_heif(data: bytes) -> pyvips.Image:
         if isinstance(orientation, int) and 2 <= orientation <= 8:
             image.set_type(pyvips.GValue.gint_type, _ORIENTATION_FIELD, orientation)
     return _upright(image)
+
+
+def _open_heif(data: bytes) -> pillow_heif.HeifFile:
+    try:
+        return pillow_heif.open_heif(data, convert_hdr_to_8bit=False)
+    except ValueError:
+        # libheif rejects a photo if it does not know one of its nclx values.
+        known = _HEIF_NCLX_BOX.sub(_without_unknown_values, data)
+        if known == data:
+            raise
+        return pillow_heif.open_heif(known, convert_hdr_to_8bit=False)
+
+
+def _without_unknown_values(box: re.Match[bytes]) -> bytes:
+    kinds = (HeifColorPrimaries, HeifTransferCharacteristics, HeifMatrixCoefficients)
+    values = struct.unpack(">3H", box[2])
+    known = [
+        value if value in set(kind) else kind.UNSPECIFIED
+        for kind, value in zip(kinds, values, strict=True)
+    ]
+    return box[1] + struct.pack(">3H", *known)
 
 
 def _parse_exif(data: bytes | None) -> Exif:

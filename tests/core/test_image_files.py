@@ -318,6 +318,142 @@ def test_unusable_profile_is_ignored(tmp_path: Path, kind: str) -> None:
     assert srgb_pixels(photo)[:4] == bytes([90, 90, 90, 255])
 
 
+SRGB = 1, 13, 6
+DISPLAY_P3 = 12, 13, 6
+BT_2020 = 9, 14, 9
+HLG = 9, 18, 9
+PQ = 9, 16, 9
+
+
+def save_nclx(path: Path, color: list[int], nclx: tuple[int, int, int], **options: object) -> None:
+    """Save a 10 bit HEIF with one color and these primaries, transfer curve and matrix."""
+    pixels = array("H", [value << 6 for value in color] * 64 * 64).tobytes()
+    valid = [value if value < 50 else 2 for value in nclx]
+    primaries, transfer, matrix = valid
+    pillow_heif.from_bytes("RGB;16", (64, 64), pixels).save(
+        path,
+        quality=-1,
+        chroma=444,
+        color_primaries=primaries,
+        transfer_characteristics=transfer,
+        matrix_coefficients=matrix,
+        **{"full_range_flag": 1, **options},
+    )
+    if list(nclx) != valid:
+        # The encoder only accepts known values, so unknown ones are written into the file here.
+        stored = b"colrnclx" + struct.pack(">3H", *valid)
+        data = path.read_bytes()
+        assert data.count(stored) == 1
+        path.write_bytes(data.replace(stored, b"colrnclx" + struct.pack(">3H", *nclx)))
+
+
+def test_display_p3_heif_without_icc_profile(tmp_path: Path) -> None:
+    green = vips_image([80 * 257, 200 * 257, 80 * 257], "rgb16", 16)
+    p3 = [
+        int(value) >> 6 for value in green.icc_transform("p3", input_profile="srgb", depth=16)(0, 0)
+    ]
+    save_nclx(tmp_path / "photo.heic", p3, DISPLAY_P3)
+    photo = read_image(tmp_path / "photo.heic")
+    assert list(srgb_pixels(photo)[:4]) == pytest.approx([80, 200, 80, 255], abs=1)
+
+
+@pytest.mark.parametrize(
+    ("nclx", "signal", "macos"),
+    [
+        (HLG, 0, 0),
+        (HLG, 256, 48),
+        (HLG, 512, 104),
+        (HLG, 768, 188),
+        (HLG, 1023, 255),
+        (PQ, 0, 0),
+        (PQ, 256, 35),
+        (PQ, 512, 135),
+        (PQ, 640, 212),
+        (PQ, 768, 255),
+        (PQ, 1023, 255),
+    ],
+)
+def test_hdr_heif_is_as_bright_as_in_macos(
+    tmp_path: Path, nclx: tuple[int, int, int], signal: int, macos: int
+) -> None:
+    save_nclx(tmp_path / "photo.heic", [signal] * 3, nclx)
+    pixel = srgb_pixels(read_image(tmp_path / "photo.heic"))[:4]
+    assert list(pixel) == pytest.approx([macos, macos, macos, 255], abs=4)
+
+
+@pytest.mark.parametrize("nclx", [DISPLAY_P3, BT_2020, HLG, PQ])
+def test_png_of_heif_without_icc_profile_looks_the_same(
+    tmp_path: Path, nclx: tuple[int, int, int]
+) -> None:
+    save_nclx(tmp_path / "photo.heic", [700, 500, 300], nclx)
+    photo = read_image(tmp_path / "photo.heic")
+    write_png(photo, mask_for(photo), tmp_path / "cutout.png")
+    cutout = read_image(tmp_path / "cutout.png")
+    assert cutout(0, 0)[:3] == photo(0, 0)
+    assert srgb_pixels(cutout) == srgb_pixels(photo)
+    red, green, blue = srgb_pixels(photo)[:3]
+    # All of these have wider primaries than sRGB, so the same color has more extreme sRGB values.
+    assert red - blue > (700 - 300) / 4
+    assert red > green > blue
+
+
+@pytest.mark.parametrize(
+    "nclx",
+    [
+        SRGB,
+        (1, 1, 1),
+        (2, 2, 2),
+        (12, 2, 6),
+        (2, 18, 9),
+        (12, 4, 6),
+        (77, 13, 6),
+        (12, 99, 6),
+        (1, 13, 99),
+        # The first value consists of line feeds, which a pattern could miss.
+        (0x0A0A, 0, 3),
+        (65535, 65535, 65535),
+    ],
+)
+def test_other_nclx_values_are_used_as_srgb(tmp_path: Path, nclx: tuple[int, int, int]) -> None:
+    save_nclx(tmp_path / "photo.heic", [700, 500, 300], nclx)
+    photo = read_image(tmp_path / "photo.heic")
+    assert color_profile(photo) is None
+    assert list(srgb_pixels(photo)[:4]) == pytest.approx([175, 125, 75, 255], abs=1)
+
+
+@pytest.mark.parametrize("primaries", [1, 4, 5, 6, 7, 8, 9, 10, 11, 12])
+def test_white_stays_white_with_all_primaries(tmp_path: Path, primaries: int) -> None:
+    save_nclx(tmp_path / "photo.heic", [1023, 1023, 1023], (primaries, 18, 6))
+    photo = read_image(tmp_path / "photo.heic")
+    assert color_profile(photo)
+    assert list(srgb_pixels(photo)[:4]) == pytest.approx([255] * 4, abs=1)
+
+
+def test_grayscale_heif_gets_no_rgb_profile(tmp_path: Path) -> None:
+    pillow_heif.from_bytes("L", (64, 64), bytes([90]) * 64 * 64).save(
+        tmp_path / "photo.heic", quality=-1, color_primaries=9, transfer_characteristics=18
+    )
+    photo = read_image(tmp_path / "photo.heic")
+    assert photo.bands == 1
+    assert color_profile(photo) is None
+
+
+def test_limited_range_is_applied_only_once(tmp_path: Path) -> None:
+    save_nclx(tmp_path / "photo.heic", [700, 500, 300], DISPLAY_P3, full_range_flag=0)
+    photo = read_image(tmp_path / "photo.heic")
+    assert photo(0, 0) == pytest.approx([700 << 6, 500 << 6, 300 << 6], abs=2 << 6)
+
+
+def test_icc_profile_wins_over_nclx(tmp_path: Path) -> None:
+    rgb = vips_image([0, 0, 0], "srgb").icc_transform("srgb", input_profile="srgb")
+    profile = color_profile(rgb)
+    # pillow-heif writes the values only into the HEVC data here, not into a box of their own.
+    save_nclx(tmp_path / "photo.heic", [700, 500, 300], HLG, icc_profile=profile)
+    photo = read_image(tmp_path / "photo.heic")
+    assert color_profile(photo) == profile
+    assert list(srgb_pixels(photo)[:4]) == pytest.approx([175, 125, 75, 255], abs=1)
+
+
 def test_scaling_ignores_the_color_of_transparent_pixels() -> None:
     red = vips_image([255, 0, 0, 255], "srgb", size=(8, 8))
     hidden_green = vips_image([0, 255, 0, 0], "srgb", size=(8, 8))

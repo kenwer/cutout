@@ -9,6 +9,7 @@
 - Inspect a cutout on a checkerboard, white or black, and hold a button or the key O to compare it with the original
 - Export all cutouts as PNG, cropped or with the full dimensions of the photo, with a summary of the failures
 - Macs with less than 32 GB of memory compute cutouts on the CPU, which is slower but needs less memory
+- HEIF photos that describe their colors without an ICC profile, such as HLG, PQ and Display P3, have the right colors on the screen and in the PNG
 - [Dev] Project scaffold with an empty main window
 - [Dev] Standalone app build with Nuitka, tested on macOS
 - [Dev] `--self-test` option that checks the image libraries, `onnxruntime` and zstd in the packaged app
