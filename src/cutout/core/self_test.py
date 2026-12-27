@@ -1,0 +1,117 @@
+"""Check that the image libraries work, mainly inside the packaged app.
+
+Packaging can leave out a native library, or make the app fall back to a copy
+installed on the system. Neither shows up when running from source.
+"""
+
+import ctypes
+import sys
+import tempfile
+from array import array
+from pathlib import Path
+
+from cutout.core.image_files import color_profile, dpi, read_image, write_cutout
+
+DATA_DIR = Path(__file__).parent / "self_test_data"
+SIZE = 32
+DPI = 300
+# PNG stores whole pixels per meter, so 300 DPI cannot be kept exactly.
+DPI_TOLERANCE = 0.02
+LIBRARIES = ("libvips", "libheif")
+
+
+def sample_pixels(bits: int) -> array[int]:
+    """Return the RGB pixels of a sample file, scaled from its bit depth to 16 bit."""
+    unused = 16 - bits
+    return array(
+        "H",
+        (
+            (x * 4099 + y * 2311 + band * 21845 + 1) % 65536 >> unused << unused
+            for y in range(SIZE)
+            for x in range(SIZE)
+            for band in range(3)
+        ),
+    )
+
+
+def sample_mask() -> array[int]:
+    """Return a mask that contains every kind of transparency."""
+    last = SIZE * SIZE - 1
+    return array("H", (index * 65535 // last for index in range(last + 1)))
+
+
+def check_sample(name: str, bits: int, output_dir: Path) -> list[str]:
+    """Read a sample file, write it as a cutout, and return what went wrong."""
+    problems: list[str] = []
+    photo = read_image(DATA_DIR / name)
+    pixels = sample_pixels(bits)
+    if photo.format != "ushort":
+        return [f"{name}: read as {photo.format} instead of 16 bit"]
+    if photo.write_to_memory() != pixels.tobytes():
+        problems.append(f"{name}: read with wrong pixels")
+    profile = color_profile(photo)
+    if not profile:
+        problems.append(f"{name}: read without its color profile")
+    if not _is_sample_dpi(dpi(photo)):
+        problems.append(f"{name}: read with {dpi(photo)} DPI")
+
+    mask = sample_mask()
+    output = output_dir / f"{name}.png"
+    write_cutout(photo, mask.tobytes(), output)
+    cutout = read_image(output)
+    expected = array("H")
+    for index, alpha in enumerate(mask):
+        expected.extend(pixels[index * 3 : index * 3 + 3])
+        expected.append(alpha)
+    if cutout.format != "ushort" or cutout.write_to_memory() != expected.tobytes():
+        problems.append(f"{name}: the PNG has wrong pixels")
+    if color_profile(cutout) != profile:
+        problems.append(f"{name}: the PNG has another color profile")
+    if not _is_sample_dpi(dpi(cutout)):
+        problems.append(f"{name}: the PNG has {dpi(cutout)} DPI")
+    return problems
+
+
+def check_libraries() -> list[str]:
+    """Return which native libraries are missing or were not loaded from inside the app."""
+    # Nuitka defines __compiled__ in every module it compiles.
+    root = Path(__file__).parents[2] if "__compiled__" in globals() else Path(sys.prefix)
+    root = root.resolve()
+    loaded = loaded_libraries()
+    problems: list[str] = []
+    for library in LIBRARIES:
+        paths = [path for path in loaded if path.name.startswith(library)]
+        if not paths:
+            problems.append(f"{library}: not loaded")
+        problems += [
+            f"{library}: loaded from {path}, outside of {root}"
+            for path in paths
+            if not path.resolve().is_relative_to(root)
+        ]
+    return problems
+
+
+def loaded_libraries() -> list[Path]:
+    """Return the paths of all native libraries in this process."""
+    if sys.platform != "darwin":
+        raise NotImplementedError(f"Cannot list the loaded libraries on {sys.platform} yet")
+    process = ctypes.CDLL(None)
+    process._dyld_get_image_name.restype = ctypes.c_char_p
+    names = (process._dyld_get_image_name(index) for index in range(process._dyld_image_count()))
+    return [Path(name.decode()) for name in names if name]
+
+
+def run() -> int:
+    """Run all checks, print the result and return the exit code."""
+    with tempfile.TemporaryDirectory() as folder:
+        problems = [
+            *check_sample("photo-16bit.tiff", 16, Path(folder)),
+            *check_sample("photo-10bit.heif", 10, Path(folder)),
+            *check_libraries(),
+        ]
+    print("\n".join(problems) or "Self-test passed")
+    return 1 if problems else 0
+
+
+def _is_sample_dpi(value: tuple[float, float]) -> bool:
+    return all(abs(axis - DPI) < DPI_TOLERANCE for axis in value)

@@ -29,6 +29,11 @@ uv run poe run
 ## Build a standalone app
 `uv run poe build` compiles the app with [Nuitka](https://nuitka.net) for the platform it runs on. It needs a C compiler: the Xcode Command Line Tools on macOS, Visual Studio with the C++ workload on Windows, or GCC and `patchelf` on Linux.
 
+Check the image libraries in the finished app with its `--self-test` option, on macOS:
+```
+dist/Cutout.app/Contents/MacOS/cutout-app --self-test
+```
+
 The result is `dist/Cutout.app` on macOS and the folder `dist/Cutout` on Windows and Linux. The build has only been tested on macOS (Apple Silicon) so far. There are no installers yet.
 
 ## Code layout

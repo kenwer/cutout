@@ -34,6 +34,8 @@ Many thanks to the people behind the projects Cutout builds on:
 
 - [Qt](https://www.qt.io/) / [PySide6](https://doc.qt.io/qtforpython/)
 - [Python](https://www.python.org)
+- [libvips](https://www.libvips.org) / [pyvips](https://github.com/libvips/pyvips)
+- [pillow-heif](https://github.com/bigcat88/pillow_heif) / [libheif](https://github.com/strukturag/libheif)
 - [Nuitka](https://nuitka.net)
 - [BiRefNet](https://github.com/ZhengPeng7/BiRefNet-V2) and [DINOv3](https://ai.meta.com/dinov3/), the AI model that will compute the cutouts
 - [uv](https://docs.astral.sh/uv/)

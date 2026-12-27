@@ -14,6 +14,11 @@ QML_DIR = Path(__file__).parent / "qml"
 
 def main() -> int:
     """Run the application and return its exit code."""
+    if "--self-test" in sys.argv[1:]:
+        # Imported here, so that a normal start does not load the image libraries.
+        from cutout.core import self_test
+
+        return self_test.run()
     app = QGuiApplication(sys.argv)
     engine = QQmlApplicationEngine()
     engine.load(QML_DIR / "Main.qml")

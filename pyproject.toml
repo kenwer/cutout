@@ -10,7 +10,9 @@ license = "AGPL-3.0-or-later"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
 dependencies = [
+    "pillow-heif>=1.9.0",
     "pyside6-essentials>=6.12.1",
+    "pyvips[binary]>=3.2.0",
 ]
 
 [project.scripts]
