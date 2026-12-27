@@ -45,10 +45,17 @@ On macOS, CoreML keeps a converted copy of the model (2.4 GB) in `~/Library/Cach
 ## Build a standalone app
 `uv run poe build` compiles the app with [Nuitka](https://nuitka.net) for the platform it runs on. It needs a C compiler: the Xcode Command Line Tools on macOS, Visual Studio with the C++ workload on Windows, or GCC and `patchelf` on Linux.
 
-Check the image libraries in the finished app with its `--self-test` option, on macOS:
+Check the image libraries, `onnxruntime` and zstd in the finished app with its `--self-test` option, on macOS:
 ```
 dist/Cutout.app/Contents/MacOS/cutout-app --self-test
 ```
+The files it reads are made by `tools/make_self_test_images.py` and `tools/make_self_test_model.py`.
+
+The `--measure` option computes the mask of one photo twice with the [cutout model](#cutout-model), and prints the time and memory of each step. It only works on macOS so far and uses the GPU, or the CPU with `--cpu`:
+```
+dist/Cutout.app/Contents/MacOS/cutout-app --measure photo.jpg --cpu
+```
+The memory is the "peak memory footprint" of `/usr/bin/time -l`, which includes memory of the GPU. 1 GB is 10^9 bytes. The first start takes longer, because CoreML converts the model.
 
 The result is `dist/Cutout.app` on macOS and the folder `dist/Cutout` on Windows and Linux. The build has only been tested on macOS (Apple Silicon) so far. There are no installers yet.
 

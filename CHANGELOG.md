@@ -8,7 +8,8 @@
 - Cutouts of all photos are computed in the background, and a list shows the status of each photo
 - [Dev] Project scaffold with an empty main window
 - [Dev] Standalone app build with Nuitka, tested on macOS
-- [Dev] `--self-test` option that checks the image libraries in the packaged app
+- [Dev] `--self-test` option that checks the image libraries, `onnxruntime` and zstd in the packaged app
+- [Dev] `--measure` option that prints the time and memory for one cutout, on macOS
 - [Dev] Photos are read upright and converted to 8 bit sRGB for the screen and the model
 - [Dev] Cutout engine that finds the main object of a photo with BiRefNet
 - [Dev] Cutouts can be cropped and saved as PNG without replacing other files, not used by the app yet
