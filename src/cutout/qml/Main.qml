@@ -20,6 +20,7 @@ ApplicationWindow {
     minimumHeight: 320
     visible: true
     title: app.title
+    onClosing: close => close.accepted = exportFlow.confirmClosing()
 
     AppViewModel {
         id: app
@@ -47,7 +48,7 @@ ApplicationWindow {
         id: clearAction
 
         text: qsTr("Clear list")
-        enabled: root.session.count > 0
+        enabled: root.session.count > 0 && !root.session.exporter.active
         onTriggered: clearDialog.open()
     }
 
@@ -151,6 +152,15 @@ ApplicationWindow {
 
                 Button {
                     action: clearAction
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
+
+                ActionButton {
+                    action: exportFlow.action
+                    shortcutText: app.shortcutText(exportFlow.action.shortcut)
                 }
             }
 
@@ -292,39 +302,66 @@ ApplicationWindow {
                 }
             }
 
-            RowLayout {
+            // The export goes below the photos in a small window
+            GridLayout {
+                id: statusLine
+
+                Layout.fillWidth: true
                 Layout.margins: 8
-                Layout.minimumHeight: nextFailedButton.implicitHeight
+                columns: photoStatus.implicitWidth + columnSpacing + exportStatus.implicitWidth <= width ? 2 : 1
 
-                Label {
-                    text: root.session.count ? qsTr("%1 of %2 ready").arg(root.session.readyCount).arg(root.session.count) : qsTr("No photos")
-                }
+                RowLayout {
+                    id: photoStatus
 
-                Button {
-                    id: nextFailedButton
-
-                    action: nextFailedAction
-                    visible: root.session.failedCount > 0
-                    Accessible.description: qsTr("Go to the next failed photo")
-                    ToolTip.visible: hovered || visualFocus
-                    ToolTip.delay: Application.styleHints.mousePressAndHoldInterval
-                    ToolTip.text: qsTr("Go to the next failed photo")
-                }
-
-                Label {
-                    visible: root.session.refusedCount > 0
-                    text: qsTr("Not opened, because they are not files on this computer: %1").arg(root.session.refusedCount)
-                }
-
-                Label {
                     Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignRight
-                    elide: Text.ElideRight
-                    textFormat: Text.PlainText
-                    text: root.session.modelProblem ? qsTr("! %1").arg(root.session.modelProblem) : ""
+                    Layout.minimumHeight: nextFailedButton.implicitHeight
+
+                    Label {
+                        text: root.session.count ? qsTr("%1 of %2 ready").arg(root.session.readyCount).arg(root.session.count) : qsTr("No photos")
+                    }
+
+                    Button {
+                        id: nextFailedButton
+
+                        action: nextFailedAction
+                        visible: root.session.failedCount > 0
+                        Accessible.description: qsTr("Go to the next failed photo")
+                        ToolTip.visible: hovered || visualFocus
+                        ToolTip.delay: Application.styleHints.mousePressAndHoldInterval
+                        ToolTip.text: qsTr("Go to the next failed photo")
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        visible: root.session.refusedCount > 0
+                        text: qsTr("Not opened, because they are not files on this computer: %1").arg(root.session.refusedCount)
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignRight
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: root.session.modelProblem ? qsTr("! %1").arg(root.session.modelProblem) : ""
+                    }
+                }
+
+                ExportStatus {
+                    id: exportStatus
+
+                    exporter: root.session.exporter
                 }
             }
         }
+    }
+
+    ExportFlow {
+        id: exportFlow
+
+        anchors.fill: parent
+        exporter: root.session.exporter
+        onClosingConfirmed: root.close()
     }
 
     DropArea {

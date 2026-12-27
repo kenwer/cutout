@@ -10,7 +10,7 @@ Dialog {
     anchors.centerIn: parent
     modal: true
     title: qsTr("Clear the list?")
-    onOpened: cancelButton.forceActiveFocus(Qt.TabFocusReason)
+    onOpened: cancelButton.takeFocus()
 
     contentItem: Label {
         wrapMode: Text.Wrap
@@ -18,20 +18,16 @@ Dialog {
     }
 
     footer: DialogButtonBox {
-        Button {
+        DialogButton {
             id: cancelButton
 
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-            Keys.onReturnPressed: click()
-            Keys.onEnterPressed: click()
         }
 
-        Button {
+        DialogButton {
             text: qsTr("Clear list")
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
-            Keys.onReturnPressed: click()
-            Keys.onEnterPressed: click()
         }
     }
 }

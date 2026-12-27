@@ -116,6 +116,7 @@ def screenshot() -> int:
     sys.path.insert(0, str(ROOT / "tests"))
 
     from fake_engine import PausedEngine
+    from main_window import exporter_of
     from PySide6.QtCore import QDeadlineTimer, QEvent, Qt, QUrl
     from PySide6.QtGui import QColor, QGuiApplication, QImage
     from PySide6.QtQml import QQmlApplicationEngine
@@ -144,8 +145,8 @@ def screenshot() -> int:
         session.loadModel()
         return session, window
 
-    def wait(session: SessionViewModel, **expected: int) -> None:
-        """Wait for values of the session, so that the pictures do not depend on the speed."""
+    def wait(session: QObject, **expected: int) -> None:
+        """Wait for values of a view model, so that the pictures do not depend on the speed."""
         deadline = QDeadlineTimer(10_000)
         while any(session.property(name) != value for name, value in expected.items()):
             if deadline.hasExpired():
@@ -221,6 +222,35 @@ def screenshot() -> int:
         wait(session, message=Message.ModelMissing)
         save(session, window, "model-missing")
         session.stop()
+
+        for name, size in {"export": (960, 640), "export-small": (480, 320)}.items():
+            target = Path(folder) / f"Specimens of {name}"
+            target.mkdir()
+            (target / "beetle_cutout.png").touch()
+            engine = PausedEngine(allowed=1)
+            session, window = open_window(lambda engine=engine: engine)
+            window.resize(*size)
+            missing = [QUrl.fromLocalFile(f"{folder}/missing {number}.jpg") for number in range(95)]
+            session.open([*urls, *missing])
+            # The plate is computed until the end.
+            wait(session, readyCount=1, failedCount=1, message=Message.Nothing)
+            exporter = exporter_of(session)
+            exporter.chooseFolder(QUrl.fromLocalFile(target))
+            press_button(window, "Export")
+            save(session, window, f"{name}-options")
+            # The button in the dialog has the focus.
+            QTest.keyClick(window, Qt.Key.Key_Return)
+            wait(exporter, asking=True)
+            save(session, window, f"{name}-existing-files")
+            exporter.answer(False)
+            wait(exporter, doneCount=2)
+            save(session, window, f"{name}-progress")
+            window.close()
+            save(session, window, f"{name}-close")
+            engine.allow(len(urls))
+            wait(exporter, hasSummary=True)
+            save(session, window, f"{name}-summary")
+            session.stop()
     for _, window_engine in opened:
         window_engine.deleteLater()
     app.sendPostedEvents(None, QEvent.Type.DeferredDelete)

@@ -11,8 +11,9 @@ from PySide6.QtQml import QmlElement
 from cutout.core.cutout_engine import CutoutEngine, EngineProblem, try_load
 from cutout.core.image_files import PHOTO_SUFFIXES
 from cutout.core.main_view import main_message
-from cutout.core.session import Job, JobResult, PhotoState, Session
+from cutout.core.session import Job, JobResult, Photo, PhotoState, Session
 from cutout.viewmodels.current_image import CurrentImage
+from cutout.viewmodels.export_view_model import ExportViewModel
 from cutout.viewmodels.photo_images import TileProvider
 from cutout.viewmodels.photo_list_model import PhotoListModel
 from cutout.viewmodels.qt_types import QEnum, QmlUncreatable, qml_name
@@ -61,6 +62,8 @@ class SessionViewModel(QObject):
         self._image = CurrentImage(self._workers)
         self._image.changed.connect(self.imageChanged)
         self._image.changed.connect(self.changed)
+        self._exporter = ExportViewModel(self._session, self._workers)
+        self._exporter.photoOutdated.connect(self._reload)
         self._refused = 0
 
     @property
@@ -69,8 +72,13 @@ class SessionViewModel(QObject):
         return self._image.provider
 
     def stop(self) -> bool:
-        """End all work, and return whether a worker thread is still busy with some."""
-        return self._workers.stop()
+        """End all work, and return whether a worker thread is still busy with some.
+
+        Waits until a running export has removed its unfinished file, but not for a model call.
+        """
+        self._workers.stop()
+        self._exporter.stop()
+        return self._workers.busy
 
     @Slot()
     def loadModel(self) -> None:
@@ -110,7 +118,9 @@ class SessionViewModel(QObject):
 
     @Slot()
     def clear(self) -> None:
-        """Remove all photos from the list."""
+        """Remove all photos from the list, except during an export, which needs them."""
+        if self._exporter.is_active():
+            return
         self._photos.clear()
         self._refused = 0
         self._update()
@@ -128,15 +138,24 @@ class SessionViewModel(QObject):
         self._photos.refresh(job.photo)
         self._update()
 
+    def _reload(self, photo: Photo) -> None:
+        self._session.reload(photo)
+        self._photos.refresh(photo)
+        self._update()
+
     def _update(self) -> None:
         while job := self._session.start_next_job():
             self._workers.run(job.run, partial(self._on_job_done, job))
             self._photos.refresh(job.photo)
         self._image.update(self._session.current)
+        self._exporter.update()
         self.changed.emit()
 
     def _get_photos(self) -> PhotoListModel:
         return self._photos
+
+    def _get_exporter(self) -> ExportViewModel:
+        return self._exporter
 
     def _get_count(self) -> int:
         return len(self._session.photos)
@@ -189,6 +208,7 @@ class SessionViewModel(QObject):
         return " ".join(f"*{suffix}" for suffix in suffixes)
 
     photos = Property(QObject, _get_photos, constant=True)
+    exporter = Property(ExportViewModel, _get_exporter, constant=True)
     count = Property(int, _get_count, notify=changed)
     readyCount = Property(int, _get_ready_count, notify=changed)
     failedCount = Property(int, _get_failed_count, notify=changed)

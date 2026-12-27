@@ -9,9 +9,9 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 logger = logging.getLogger(__name__)
 
-# One each to load and compute a photo and to make the image for the screen. The model is loaded
-# before the first photo is computed.
-_THREADS = 3
+# One each to load, compute and export a photo and to make the image for the screen. The model is
+# loaded before the first photo is computed.
+_THREADS = 4
 
 # Never deleted, because the last reference could be the one of a worker thread. It would delete the
 # QObject while the GUI thread delivers its last signal, and crash the app.
@@ -34,22 +34,29 @@ class Workers(QObject):
         self._stopped = False
         self._done.connect(self._deliver)
 
-    def run[T](self, work: Callable[[], T], done: Callable[[T], None]) -> None:
+    def run[T](self, work: Callable[[], T], done: Callable[[T], None]) -> Future[None] | None:
         """Call work on a worker thread, then done with its result on the GUI thread.
 
         Work returns its errors, because done is not called after an exception.
+        The future is done as soon as work is, and None after stop.
         """
         if self._stopped:
-            return
+            return None
         self._futures = {future for future in self._futures if not future.done()}
-        self._futures.add(self._executor.submit(self._run, work, done))
+        future = self._executor.submit(self._run, work, done)
+        self._futures.add(future)
+        return future
 
-    def stop(self) -> bool:
-        """Start and deliver nothing from now on, and return whether something is still running."""
+    @property
+    def busy(self) -> bool:
+        """Return whether something is still running."""
+        return any(not future.done() for future in self._futures)
+
+    def stop(self) -> None:
+        """Start and deliver nothing from now on. What is running goes on."""
         self._stopped = True
         _stopped.add(self)
         self._executor.shutdown(wait=False, cancel_futures=True)
-        return any(not future.done() for future in self._futures)
 
     def _run[T](self, work: Callable[[], T], done: Callable[[T], None]) -> None:
         try:
