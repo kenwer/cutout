@@ -51,7 +51,7 @@ dist/Cutout.app/Contents/MacOS/cutout-app --self-test
 ```
 The files it reads are made by `tools/make_self_test_images.py` and `tools/make_self_test_model.py`.
 
-The `--measure` option computes the mask of one photo twice with the [cutout model](#cutout-model), and prints the time and memory of each step. It only works on macOS so far and uses the GPU, or the CPU with `--cpu`:
+The `--measure` option computes the mask of one photo twice with the [cutout model](#cutout-model), and prints the time and memory of each step. It only works on macOS so far. Like the app, it uses the GPU, or the CPU on Macs with less than 32 GB of memory. `--cpu` and `--gpu` choose one of them:
 ```
 dist/Cutout.app/Contents/MacOS/cutout-app --measure photo.jpg --cpu
 ```

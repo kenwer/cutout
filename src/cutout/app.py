@@ -27,7 +27,10 @@ def main() -> int:
         from cutout.core import measure
         from cutout.core.onnx_session import Processor, default_processor
 
-        return measure.run(options.measure, Processor.CPU if options.cpu else default_processor())
+        processor = default_processor()
+        if options.cpu or options.gpu:
+            processor = Processor.CPU if options.cpu else Processor.COREML_GPU
+        return measure.run(options.measure, processor)
     app = QGuiApplication(sys.argv)
     session = SessionViewModel(load_model)
     engine = load_window(session)
@@ -69,6 +72,8 @@ def _parse_options() -> argparse.Namespace:
     parser.add_argument(
         "--measure", type=Path, metavar="PHOTO", help="print time and memory for one cutout"
     )
-    parser.add_argument("--cpu", action="store_true", help="measure on the CPU, not on the GPU")
+    processor = parser.add_mutually_exclusive_group()
+    processor.add_argument("--cpu", action="store_true", help="measure on the CPU")
+    processor.add_argument("--gpu", action="store_true", help="measure on the GPU")
     # Qt has options of its own.
     return parser.parse_known_args()[0]

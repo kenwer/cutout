@@ -5,6 +5,7 @@ Remove background in photos.
 
 - [About](#about)
 - [Features (planned)](#features-planned)
+- [Requirements](#requirements)
 - [Development](#development)
 - [Changelog](#changelog)
 - [Acknowledgements](#acknowledgements)
@@ -22,6 +23,9 @@ Cutout is a desktop application for macOS, Windows and Linux that will separate 
 -   **Inspection:** Zoom in on a cutout, view it on a checkerboard, white or black background, and compare it with the original photo.
 -   **PNG export:** Pixels are not resampled, and bit depth, color profile and DPI are preserved. 10-bit photos are written as 16-bit PNGs. The original photos are never changed.
 
+
+## Requirements
+The cutouts need a lot of memory. Macs with 32 GB or more compute them on the GPU, which takes 1 to 2 seconds per photo and up to 21 GB. Macs with less memory and other computers use the CPU, which takes about 5 seconds on a fast Mac and 8 GB, or somewhat more with many photos. Cutout has not been tested on computers with 16 GB yet.
 
 ## Development
 For instructions on how to run the application from source, and for the development commands and code layout, please see the [DEVELOPMENT.md](DEVELOPMENT.md) file.

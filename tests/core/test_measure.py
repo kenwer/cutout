@@ -30,7 +30,12 @@ def test_footprint_grows_with_the_memory_in_use() -> None:
 
 
 @pytest.mark.parametrize(
-    ("options", "processor"), [([], default_processor()), (["--cpu"], Processor.CPU)]
+    ("options", "processor"),
+    [
+        ([], default_processor()),
+        (["--cpu"], Processor.CPU),
+        (["--gpu"], Processor.COREML_GPU),
+    ],
 )
 def test_option_prints_time_and_memory(
     monkeypatch: pytest.MonkeyPatch,

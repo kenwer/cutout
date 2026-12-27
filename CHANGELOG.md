@@ -8,6 +8,7 @@
 - Cutouts of all photos are computed in the background, and a list shows the status of each photo
 - Inspect a cutout on a checkerboard, white or black, and hold a button or the key O to compare it with the original
 - Export all cutouts as PNG, cropped or with the full dimensions of the photo, with a summary of the failures
+- Macs with less than 32 GB of memory compute cutouts on the CPU, which is slower but needs less memory
 - [Dev] Project scaffold with an empty main window
 - [Dev] Standalone app build with Nuitka, tested on macOS
 - [Dev] `--self-test` option that checks the image libraries, `onnxruntime` and zstd in the packaged app

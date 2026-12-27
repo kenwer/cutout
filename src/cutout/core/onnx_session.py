@@ -13,6 +13,9 @@ os.environ["ORT_DISABLE_TELEMETRY"] = "1"
 
 import onnxruntime
 
+# The app needs up to 21 GB with the GPU. The CPU needs 8 GB for one photo. See ADR 0003.
+_MIN_GPU_MEMORY = 32 * 2**30
+
 
 class Processor(Enum):
     """The hardware that runs a model."""
@@ -22,8 +25,11 @@ class Processor(Enum):
 
 
 def default_processor() -> Processor:
-    """Return the fastest processor that gives correct masks on this platform."""
-    return Processor.COREML_GPU if sys.platform == "darwin" else Processor.CPU
+    """Return the fastest processor that gives correct masks and has enough memory."""
+    if sys.platform != "darwin":
+        return Processor.CPU
+    memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    return Processor.COREML_GPU if memory >= _MIN_GPU_MEMORY else Processor.CPU
 
 
 def load_session(
@@ -52,5 +58,8 @@ def load_session(
             # onnxruntime only accepts this option without the CPU in the list.
             providers.pop()
             options.add_session_config_entry("session.disable_cpu_ep_fallback", "1")
+    else:
+        # Needs 2 GB more for the cutout model, without being faster.
+        options.enable_mem_pattern = False
     # Without this, a CoreML error would only be printed and the slower CPU used instead.
     return onnxruntime.InferenceSession(model, options, providers=providers, enable_fallback=0)
