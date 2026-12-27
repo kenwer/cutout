@@ -1,0 +1,209 @@
+"""View model for the open photos and their cutouts."""
+
+from collections.abc import Callable
+from enum import IntEnum
+from functools import partial
+from pathlib import Path
+
+from PySide6.QtCore import Property, QObject, QSizeF, QUrl, Signal, Slot
+from PySide6.QtQml import QmlElement
+
+from cutout.core.cutout_engine import CutoutEngine, EngineProblem, try_load
+from cutout.core.image_files import PHOTO_SUFFIXES
+from cutout.core.main_view import main_message
+from cutout.core.session import Job, JobResult, PhotoState, Session
+from cutout.viewmodels.current_image import CurrentImage
+from cutout.viewmodels.photo_images import TileProvider
+from cutout.viewmodels.photo_list_model import PhotoListModel
+from cutout.viewmodels.qt_types import QEnum, QmlUncreatable, qml_name
+from cutout.viewmodels.workers import Workers
+
+QML_IMPORT_NAME = "Cutout"
+QML_IMPORT_MAJOR_VERSION = 1
+
+
+@QmlElement
+@QmlUncreatable("The app creates it, because it needs a cutout engine")
+class SessionViewModel(QObject):
+    """Expose the session to QML and run its jobs.
+
+    Every change of the session is followed by _update, which starts the next jobs.
+    """
+
+    @QEnum
+    class Message(IntEnum):
+        """The names of the Message in main_view, for QML."""
+
+        Nothing = 0
+        NoPhotos = 1
+        Loading = 2
+        Waiting = 3
+        Computing = 4
+        LoadingModel = 5
+        ModelMissing = 6
+        ModelFailed = 7
+        Unreadable = 8
+        NoCutout = 9
+        CannotShow = 10
+
+    changed = Signal()
+    # Separate, because the canvas loads its tiles again after every signal.
+    imageChanged = Signal()
+
+    def __init__(self, load_engine: Callable[[], CutoutEngine]) -> None:
+        super().__init__()
+        self._load_engine = load_engine
+        self._session = Session()
+        self._problem: EngineProblem | None = None
+        self._loading_engine = False
+        self._workers = Workers()
+        self._photos = PhotoListModel(self._session)
+        self._image = CurrentImage(self._workers)
+        self._image.changed.connect(self.imageChanged)
+        self._image.changed.connect(self.changed)
+        self._refused = 0
+
+    @property
+    def tile_provider(self) -> TileProvider:
+        """The images for the canvas. The QML engine takes ownership of it."""
+        return self._image.provider
+
+    def stop(self) -> bool:
+        """End all work, and return whether a worker thread is still busy with some."""
+        return self._workers.stop()
+
+    @Slot()
+    def loadModel(self) -> None:
+        """Load the cutout model, also again after a problem. Waiting photos then start."""
+        if self._loading_engine or self._session.engine:
+            return
+        self._loading_engine = True
+        self._problem = None
+        self._workers.run(partial(try_load, self._load_engine), self._on_engine_loaded)
+        self.changed.emit()
+
+    @Slot(list)
+    def open(self, urls: list[QUrl]) -> None:
+        """Add photos to the list."""
+        paths = [Path(url.toLocalFile()) for url in urls if url.isLocalFile()]
+        self._refused = len(urls) - len(paths)
+        self._photos.add(paths)
+        self._update()
+
+    @Slot(int)
+    def select(self, index: int) -> None:
+        """Make a photo of the list the current one."""
+        self._session.select(index)
+        self._update()
+
+    @Slot(int)
+    def step(self, distance: int) -> None:
+        """Go up or down in the list."""
+        self._session.step(distance)
+        self._update()
+
+    @Slot()
+    def selectNextFailed(self) -> None:
+        """Go to the next failed photo."""
+        if photo := self._session.next_failed():
+            self.select(photo.index)
+
+    @Slot()
+    def clear(self) -> None:
+        """Remove all photos from the list."""
+        self._photos.clear()
+        self._refused = 0
+        self._update()
+
+    def _on_engine_loaded(self, engine: CutoutEngine | EngineProblem) -> None:
+        self._loading_engine = False
+        if isinstance(engine, EngineProblem):
+            self._problem = engine
+        else:
+            self._session.engine = engine
+        self._update()
+
+    def _on_job_done(self, job: Job, result: JobResult) -> None:
+        self._session.finish(job.number, result)
+        self._photos.refresh(job.photo)
+        self._update()
+
+    def _update(self) -> None:
+        while job := self._session.start_next_job():
+            self._workers.run(job.run, partial(self._on_job_done, job))
+            self._photos.refresh(job.photo)
+        self._image.update(self._session.current)
+        self.changed.emit()
+
+    def _get_photos(self) -> PhotoListModel:
+        return self._photos
+
+    def _get_count(self) -> int:
+        return len(self._session.photos)
+
+    def _get_ready_count(self) -> int:
+        return self._session.count(PhotoState.READY)
+
+    def _get_failed_count(self) -> int:
+        return self._session.count(PhotoState.FAILED)
+
+    def _get_current_index(self) -> int:
+        return self._session.current.index if self._session.current else -1
+
+    def _get_current_name(self) -> str:
+        return self._session.current.path.name if self._session.current else ""
+
+    def _get_current_error(self) -> str:
+        return self._session.current.error if self._session.current else ""
+
+    def _get_message(self) -> int:
+        engine = self._session.engine or self._problem
+        image = self._image
+        message = main_message(self._session.current, image.shown, image.broken, engine)
+        return self.Message[qml_name(message)].value
+
+    def _get_model_problem(self) -> str:
+        return self._problem.reason if self._problem else ""
+
+    def _get_refused_count(self) -> int:
+        return self._refused
+
+    def _get_has_image(self) -> bool:
+        return self._image.shown is not None
+
+    def _get_shows_cutout(self) -> bool:
+        return self._image.shown is not None and self._image.shown.mask is not None
+
+    def _get_size(self) -> QSizeF:
+        return self._image.size
+
+    def _get_tiles(self) -> list[dict[str, object]]:
+        return self._image.tiles
+
+    def _get_file_patterns(self) -> str:
+        # Some Linux dialogs are case sensitive, and cameras write names like DSC01234.HIF.
+        suffixes = [*PHOTO_SUFFIXES, *(suffix.upper() for suffix in PHOTO_SUFFIXES)]
+        return " ".join(f"*{suffix}" for suffix in suffixes)
+
+    photos = Property(QObject, _get_photos, constant=True)
+    count = Property(int, _get_count, notify=changed)
+    readyCount = Property(int, _get_ready_count, notify=changed)
+    failedCount = Property(int, _get_failed_count, notify=changed)
+    # -1 without photos
+    currentIndex = Property(int, _get_current_index, notify=changed)
+    currentName = Property(str, _get_current_name, notify=changed)
+    currentError = Property(str, _get_current_error, notify=changed)
+    message = Property(int, _get_message, notify=changed)
+    # Why there is no model, or empty
+    modelProblem = Property(str, _get_model_problem, notify=changed)
+    # How many of the last opened addresses are not files on this computer
+    refusedCount = Property(int, _get_refused_count, notify=changed)
+    hasImage = Property(bool, _get_has_image, notify=imageChanged)
+    showsCutout = Property(bool, _get_shows_cutout, notify=imageChanged)
+    # The size of the last photo that was shown, also while the next one is loading, so that the
+    # view can stay the same for a photo of equal size.
+    photoSize = Property(QSizeF, _get_size, notify=imageChanged)
+    # The x, y and source of each Image. They are one property, because QML would otherwise combine
+    # the positions of one photo with the sources of another while it updates.
+    tiles = Property(list, _get_tiles, notify=imageChanged)
+    filePatterns = Property(str, _get_file_patterns, constant=True)

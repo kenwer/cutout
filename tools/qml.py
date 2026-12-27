@@ -11,7 +11,14 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from PySide6.QtCore import QObject
+
+    from cutout.viewmodels import PhotoListModel
 
 ROOT = Path(__file__).resolve().parent.parent
 QML_DIR = ROOT / "src" / "cutout" / "qml"
@@ -102,53 +109,128 @@ def fix_format() -> int:
 
 
 def screenshot() -> int:
-    """Render the main window without a display, without a photo and with one."""
+    """Render the main window without a display, in the states that the user can see."""
     # Qt reads these when it is first loaded, hence the imports below them.
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     os.environ.setdefault("QT_QUICK_BACKEND", "software")
+    sys.path.insert(0, str(ROOT / "tests"))
 
-    from PySide6.QtCore import QDeadlineTimer, QUrl
-    from PySide6.QtGui import QGuiApplication
+    from fake_engine import PausedEngine
+    from PySide6.QtCore import QDeadlineTimer, QEvent, QUrl
+    from PySide6.QtGui import QColor, QGuiApplication, QImage
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtQuick import QQuickWindow
+    from PySide6.QtTest import QTest
 
-    from cutout.viewmodels import PhotoViewModel
+    from cutout.app import load_window
+    from cutout.core.cutout_engine import CutoutEngine
+    from cutout.core.model_file import ModelMissingError
+    from cutout.viewmodels import PhotoListModel, SessionViewModel
 
     app = QGuiApplication([])
-    engine = QQmlApplicationEngine()
-    engine.load(QML_DIR / "Main.qml")
-    if not engine.rootObjects():
-        return 1
-    window = engine.rootObjects()[0]
-    assert isinstance(window, QQuickWindow)
-    photo = window.findChild(PhotoViewModel)
-    assert photo is not None
-
     target_dir = BUILD_DIR / "screenshots"
     target_dir.mkdir(parents=True, exist_ok=True)
+    for old in target_dir.glob("*.png"):
+        old.unlink()
+    Message = SessionViewModel.Message
+    PhotoState = PhotoListModel.State
 
-    def save(name: str) -> bool:
-        app.processEvents()
-        target = target_dir / name
-        if not window.grabWindow().save(str(target)):
-            print(f"Could not write {target}", file=sys.stderr)
-            return False
-        print(target)
-        return True
+    def open_window(load: Callable[[], CutoutEngine]) -> tuple[SessionViewModel, QQuickWindow]:
+        session = SessionViewModel(load)
+        engine = load_window(session)
+        opened.append((session, engine))
+        window = engine.rootObjects()[0]
+        assert isinstance(window, QQuickWindow)
+        session.loadModel()
+        return session, window
 
-    if not save("Main.png"):
-        return 1
-    with tempfile.TemporaryDirectory() as folder:
-        path = Path(folder) / "beetle.png"
-        draw_beetle(path)
-        photo.open(QUrl.fromLocalFile(path))
+    def wait(session: SessionViewModel, **expected: int) -> None:
+        """Wait for values of the session, so that the pictures do not depend on the speed."""
         deadline = QDeadlineTimer(10_000)
-        while photo.property("state") != PhotoViewModel.State.Ready:
+        while any(session.property(name) != value for name, value in expected.items()):
             if deadline.hasExpired():
-                print(f"The photo did not load: {photo.property('error')}", file=sys.stderr)
-                return 1
+                sys.exit(f"The window did not reach {expected}")
             app.processEvents()
-    return 0 if save("Main-photo.png") else 1
+
+    def save(session: SessionViewModel, window: QQuickWindow, name: str) -> None:
+        photos = session.property("photos")
+        while any(row_state(photos, row) == PhotoState.Loading for row in range(photos.rowCount())):
+            app.processEvents()
+        # The progress indicator fades in.
+        QTest.qWait(500)
+        target = target_dir / f"Main-{name}.png"
+        if not window.grabWindow().save(str(target)):
+            sys.exit(f"Could not write {target}")
+        print(target)
+
+    def model_missing() -> CutoutEngine:
+        raise ModelMissingError("The cutout model is missing")
+
+    # Keeps the windows open
+    opened: list[tuple[SessionViewModel, QQmlApplicationEngine]] = []
+    with tempfile.TemporaryDirectory() as folder:
+        beetle, plate, notes, moth, wasp = paths = [
+            Path(folder) / name
+            for name in ("beetle.png", "empty plate.png", "notes.jpg", "moth.png", "wasp.png")
+        ]
+        for path in (beetle, moth, wasp):
+            draw_beetle(path)
+        empty = QImage(1800, 1200, QImage.Format.Format_RGB888)
+        empty.fill(QColor("#dcd6c4"))
+        empty.save(str(plate))
+        notes.write_text("not a photo")
+        urls = [QUrl.fromLocalFile(path) for path in paths]
+
+        # Enough for the beetle and the plate. The moth is then computed until the end.
+        engine = PausedEngine(allowed=2)
+        session, window = open_window(lambda: engine)
+        save(session, window, "empty")
+        session.open(urls)
+        wait(session, readyCount=1, failedCount=2, message=Message.Nothing)
+        save(session, window, "ready")
+        session.select(paths.index(plate))
+        wait(session, message=Message.NoCutout, hasImage=True)
+        save(session, window, "no-object")
+        session.select(paths.index(notes))
+        save(session, window, "unreadable")
+        session.select(paths.index(moth))
+        wait(session, message=Message.Computing)
+        save(session, window, "computing")
+        session.select(paths.index(wasp))
+        wait(session, message=Message.Waiting)
+        save(session, window, "waiting")
+        press_button(window, "Clear list")
+        save(session, window, "clear-list")
+        engine.allow(len(paths))
+        session.stop()
+
+        session, window = open_window(model_missing)
+        session.open(urls)
+        wait(session, message=Message.ModelMissing)
+        save(session, window, "model-missing")
+        session.stop()
+    for _, window_engine in opened:
+        window_engine.deleteLater()
+    app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    return 0
+
+
+def row_state(photos: PhotoListModel, row: int) -> object:
+    """Return the state of one photo of the list."""
+    (role,) = (role for role, name in photos.roleNames().items() if name == b"photoState")
+    return photos.data(photos.index(row), role)
+
+
+def press_button(window: QObject, text: str) -> None:
+    """Press the visible button with a text."""
+    from PySide6.QtCore import QMetaObject
+    from PySide6.QtQuick import QQuickItem
+
+    for item in window.findChildren(QQuickItem):
+        if item.isVisible() and item.inherits("QQuickButton") and item.property("text") == text:
+            QMetaObject.invokeMethod(item, "click")
+            return
+    sys.exit(f"There is no button {text}")
 
 
 def draw_beetle(path: Path) -> None:

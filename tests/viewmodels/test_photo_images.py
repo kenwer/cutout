@@ -1,4 +1,3 @@
-import pytest
 from PySide6.QtCore import QSize, QSizeF
 
 from cutout.core import tiles
@@ -26,9 +25,21 @@ def test_transparency_is_kept() -> None:
     assert image.tiles[0].pixelColor(0, 0).getRgb() == (255, 0, 0, 128)
 
 
-@pytest.mark.parametrize(("id", "found"), [("7/0", True), ("6/0", False)])
-def test_provider_only_returns_the_current_image(id: str, found: bool) -> None:
+def test_provider_holds_several_images_at_once() -> None:
     provider = TileProvider()
-    provider.show(7, tile_pixels(bytes(4), 1, 1).tiles)
+    wide = tile_pixels(bytes((tiles.MAX_TILE_SIDE + 1) * 4), tiles.MAX_TILE_SIDE + 1, 1)
+    small = tile_pixels(bytes(4), 1, 1)
 
-    assert provider.requestImage(id, QSize(), QSize()).isNull() != found
+    sources = provider.show({7: wide, 8: small})
+
+    assert sources == {
+        7: [
+            {"x": 0, "y": 0, "source": "image://photo/7/0"},
+            {"x": tiles.MAX_TILE_SIDE, "y": 0, "source": "image://photo/7/1"},
+        ],
+        8: [{"x": 0, "y": 0, "source": "image://photo/8/0"}],
+    }
+    assert provider.requestImage("7/0", QSize(), QSize()).width() == tiles.MAX_TILE_SIDE
+    assert provider.requestImage("8/0", QSize(), QSize()).width() == 1
+    provider.show({8: small})
+    assert provider.requestImage("7/0", QSize(), QSize()).isNull()

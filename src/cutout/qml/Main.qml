@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
@@ -6,6 +8,8 @@ import Cutout
 
 ApplicationWindow {
     id: root
+
+    required property SessionViewModel session
 
     width: 960
     height: 640
@@ -18,14 +22,10 @@ ApplicationWindow {
         id: app
     }
 
-    PhotoViewModel {
-        id: photo
-    }
-
     ViewTransformModel {
         id: photoView
 
-        photoSize: photo.photoSize
+        photoSize: root.session.photoSize
     }
 
     Action {
@@ -37,11 +37,40 @@ ApplicationWindow {
     }
 
     Action {
+        id: clearAction
+
+        text: qsTr("Clear list")
+        enabled: root.session.count > 0
+        onTriggered: clearDialog.open()
+    }
+
+    // The keys work wherever the focus is, so the list itself does not handle them.
+    Action {
+        shortcut: "Up"
+        enabled: root.session.count > 0
+        onTriggered: root.session.step(-1)
+    }
+
+    Action {
+        shortcut: "Down"
+        enabled: root.session.count > 0
+        onTriggered: root.session.step(1)
+    }
+
+    Action {
+        id: nextFailedAction
+
+        text: qsTr("%1 failed").arg(root.session.failedCount)
+        enabled: root.session.failedCount > 0
+        onTriggered: root.session.selectNextFailed()
+    }
+
+    Action {
         id: fitAction
 
         text: qsTr("Fit")
         shortcut: "Ctrl+0"
-        enabled: photo.state === PhotoViewModel.Ready
+        enabled: root.session.hasImage
         onTriggered: photoView.fit()
     }
 
@@ -50,16 +79,26 @@ ApplicationWindow {
 
         text: qsTr("100%")
         shortcut: "Ctrl+1"
-        enabled: photo.state === PhotoViewModel.Ready
+        enabled: root.session.hasImage
         onTriggered: photoView.showActualSize()
     }
 
     FileDialog {
         id: openDialog
 
-        title: qsTr("Open photo")
-        nameFilters: [qsTr("Photos (%1)").arg(photo.filePatterns), qsTr("All files (*)")]
-        onAccepted: photo.open(selectedFile)
+        title: qsTr("Open photos")
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [qsTr("Photos (%1)").arg(root.session.filePatterns), qsTr("All files (*)")]
+        onAccepted: root.session.open(selectedFiles)
+    }
+
+    ClearDialog {
+        id: clearDialog
+
+        // Not in the dialog, because it has no parent until it opens
+        width: Math.min(400, root.width - 32)
+        count: root.session.count
+        onAccepted: root.session.clear()
     }
 
     ColumnLayout {
@@ -73,47 +112,81 @@ ApplicationWindow {
                 action: openAction
                 shortcutText: app.shortcutText(openAction.shortcut)
             }
+
+            Button {
+                action: clearAction
+            }
         }
 
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            color: root.palette.mid
+        RowLayout {
+            spacing: 0
 
-            PhotoCanvas {
-                anchors.fill: parent
-                visible: photo.state === PhotoViewModel.Ready
-                view: photoView
-                tiles: photo.tiles
-                Accessible.role: Accessible.Graphic
-                Accessible.name: qsTr("Photo %1").arg(photo.name)
+            ListView {
+                id: photoList
+
+                Layout.preferredWidth: Math.min(260, root.width * 0.4)
+                Layout.fillHeight: true
+                clip: true
+                model: root.session.photos
+                currentIndex: root.session.currentIndex
+                keyNavigationEnabled: false
+                highlightMoveDuration: 0
+                boundsBehavior: Flickable.StopAtBounds
+                Accessible.role: Accessible.List
+                Accessible.name: qsTr("Photos")
+                ScrollBar.vertical: ScrollBar {}
+
+                delegate: PhotoRow {
+                    required property int index
+
+                    width: ListView.view.width
+                    highlighted: ListView.isCurrentItem
+                    onClicked: root.session.select(index)
+                }
             }
 
             ColumnLayout {
-                anchors.centerIn: parent
-                width: parent.width - 32
-                visible: photo.state !== PhotoViewModel.Ready
+                spacing: 0
 
-                BusyIndicator {
-                    Layout.alignment: Qt.AlignHCenter
-                    visible: photo.state === PhotoViewModel.Loading
-                    Accessible.name: qsTr("Loading")
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    color: root.palette.mid
+
+                    PhotoCanvas {
+                        anchors.fill: parent
+                        visible: root.session.hasImage
+                        view: photoView
+                        tiles: root.session.tiles
+                        checkered: root.session.showsCutout
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: checkered ? qsTr("Cutout of %1").arg(root.session.currentName) : qsTr("Photo %1").arg(root.session.currentName)
+                    }
+
+                    // In the middle, or at the bottom if there is an image to look at
+                    PhotoMessage {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: root.session.hasImage ? parent.height - height - 16 : (parent.height - height) / 2
+                        width: Math.min(implicitWidth, parent.width - 32)
+                        session: root.session
+                    }
                 }
 
-                Label {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                    text: {
-                        switch (photo.state) {
-                        case PhotoViewModel.Loading:
-                            return qsTr("Loading %1").arg(photo.name);
-                        case PhotoViewModel.Failed:
-                            return qsTr("%1 cannot be opened.\n%2.").arg(photo.name).arg(photo.error);
-                        default:
-                            return qsTr("Drop a photo here, or open one.");
-                        }
+                RowLayout {
+                    Layout.margins: 8
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    ActionButton {
+                        action: fitAction
+                        shortcutText: app.shortcutText(fitAction.shortcut)
+                    }
+
+                    ActionButton {
+                        action: actualSizeAction
+                        shortcutText: app.shortcutText(actualSizeAction.shortcut)
                     }
                 }
             }
@@ -121,19 +194,34 @@ ApplicationWindow {
 
         RowLayout {
             Layout.margins: 8
+            Layout.minimumHeight: nextFailedButton.implicitHeight
 
-            Item {
+            Label {
+                text: root.session.count ? qsTr("%1 of %2 ready").arg(root.session.readyCount).arg(root.session.count) : qsTr("No photos")
+            }
+
+            Button {
+                id: nextFailedButton
+
+                action: nextFailedAction
+                visible: root.session.failedCount > 0
+                Accessible.description: qsTr("Go to the next failed photo")
+                ToolTip.visible: hovered || visualFocus
+                ToolTip.delay: Application.styleHints.mousePressAndHoldInterval
+                ToolTip.text: qsTr("Go to the next failed photo")
+            }
+
+            Label {
+                visible: root.session.refusedCount > 0
+                text: qsTr("Not opened, because they are not files on this computer: %1").arg(root.session.refusedCount)
+            }
+
+            Label {
                 Layout.fillWidth: true
-            }
-
-            ActionButton {
-                action: fitAction
-                shortcutText: app.shortcutText(fitAction.shortcut)
-            }
-
-            ActionButton {
-                action: actualSizeAction
-                shortcutText: app.shortcutText(actualSizeAction.shortcut)
+                horizontalAlignment: Text.AlignRight
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+                text: root.session.modelProblem ? qsTr("! %1").arg(root.session.modelProblem) : ""
             }
         }
     }
@@ -143,7 +231,7 @@ ApplicationWindow {
 
         anchors.fill: parent
         keys: ["text/uri-list"]
-        onDropped: drop => photo.open(drop.urls[0])
+        onDropped: drop => root.session.open(drop.urls)
 
         Rectangle {
             anchors.fill: parent

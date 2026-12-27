@@ -8,18 +8,24 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fake_engine import FakeEngine
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from pytestqt.qtbot import QtBot
 
 from cutout.app import QML_DIR
-from cutout.viewmodels import ViewTransformModel
+from cutout.viewmodels import SessionViewModel, ViewTransformModel
 
 QML_FILES = sorted(QML_DIR.rglob("*.qml"))
 
+SESSION = SessionViewModel(FakeEngine)
 # Values for files whose root object has required properties, by file name.
 INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
     "ActionButton.qml": {"shortcutText": "Ctrl+A"},
-    "PhotoCanvas.qml": {"view": ViewTransformModel(), "tiles": []},
+    "ClearDialog.qml": {"count": 3, "width": 400},
+    "Main.qml": {"session": SESSION},
+    "PhotoCanvas.qml": {"view": ViewTransformModel(), "tiles": [], "checkered": True},
+    "PhotoMessage.qml": {"session": SESSION},
+    "PhotoRow.qml": {"name": "beetle.jpg", "photoState": 0},
 }
 
 
