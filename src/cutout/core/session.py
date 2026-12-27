@@ -13,7 +13,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
-from itertools import count
+from itertools import chain, count
 from pathlib import Path
 
 from cutout.core.compressed_mask import CompressedMask
@@ -187,6 +187,21 @@ class Session:
         """Make another photo the current one."""
         self._current = self._photos[index]
         self._drop_decoded()
+
+    def step(self, distance: int) -> None:
+        """Make the photo at a distance in the list the current one, at most the first or last."""
+        if self._current:
+            self.select(min(max(self._current.index + distance, 0), len(self._photos) - 1))
+
+    def count(self, state: PhotoState) -> int:
+        """Return how many photos have a state."""
+        return sum(photo.state is state for photo in self._photos)
+
+    def next_failed(self) -> Photo | None:
+        """Return the failed photo after the current one, starting again at the top of the list."""
+        start = self._current.index + 1 if self._current else 0
+        photos = chain(self._photos[start:], self._photos[:start])
+        return next((photo for photo in photos if photo.state is PhotoState.FAILED), None)
 
     def clear(self) -> None:
         """Remove all photos and discard the results of running jobs."""

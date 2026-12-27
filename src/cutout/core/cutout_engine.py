@@ -1,6 +1,13 @@
 """What the rest of the app expects from the model that makes the cutouts."""
 
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Protocol
+
+from cutout.core.model_file import ModelError, ModelMissingError
+
+logger = logging.getLogger(__name__)
 
 
 class CutoutEngine(Protocol):
@@ -18,3 +25,24 @@ class CutoutEngine(Protocol):
         order per pixel, as cutout_png expects it. 0 is background and 65535 is the object.
         """
         ...
+
+
+@dataclass(frozen=True)
+class EngineProblem:
+    """Why there is no engine. The reason is for the user."""
+
+    reason: str
+    # There is no model file yet, as opposed to one that does not work
+    missing: bool = False
+
+
+def try_load(load: Callable[[], CutoutEngine]) -> CutoutEngine | EngineProblem:
+    """Load an engine and return every error as a problem."""
+    try:
+        return load()
+    except ModelError as error:
+        return EngineProblem(str(error), isinstance(error, ModelMissingError))
+    except Exception as error:
+        logger.exception("Could not load the cutout model")
+        detail = next(iter(str(error).splitlines()), "") or type(error).__name__
+        return EngineProblem(f"The cutout model could not be loaded: {detail}")

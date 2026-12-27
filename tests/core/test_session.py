@@ -386,3 +386,38 @@ def test_a_photo_that_was_left_while_loading_does_not_stay_decoded(paths: list[P
     session.finish(job.number, result)
     assert decoded(session) == []
     assert states(session)[0] is WAITING
+
+
+def test_steps_stop_at_the_ends_of_the_list(paths: list[Path]) -> None:
+    empty = Session()
+    empty.step(1)
+    assert empty.current is None
+    session = Session()
+    session.add(paths[:3])
+    visited: list[int] = []
+    for distance in (-1, 1, 1, 1, -1):
+        session.step(distance)
+        assert session.current
+        visited.append(session.current.index)
+    assert visited == [0, 1, 2, 2, 1]
+
+
+def test_failed_photos_are_counted_and_found_in_turn(paths: list[Path]) -> None:
+    session = Session(FakeEngine())
+    assert session.next_failed() is None
+    save_photo(paths[2], spot=False)
+    paths[5].write_text("not a photo")
+    session.add(paths)
+    run_all(session)
+    assert (session.count(READY), session.count(FAILED), session.count(WAITING)) == (6, 2, 0)
+
+    visited: list[int] = []
+    for _ in range(3):
+        photo = session.next_failed()
+        assert photo
+        session.select(photo.index)
+        visited.append(photo.index)
+    assert visited == [2, 5, 2]
+    # The only failed photo is found again, also if it is the current one.
+    session.add([save_photo(paths[5])])
+    assert session.next_failed() is session.photos[2]

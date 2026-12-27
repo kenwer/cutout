@@ -1,6 +1,10 @@
+from collections.abc import Callable
+
+import pytest
 from fake_engine import FakeEngine
 
-from cutout.core.cutout_engine import CutoutEngine
+from cutout.core.cutout_engine import CutoutEngine, EngineProblem, try_load
+from cutout.core.model_file import ModelDamagedError, ModelMissingError
 
 SIZE = (4, 3)
 
@@ -14,3 +18,30 @@ def test_fake_engine_returns_a_mask_in_the_size_of_the_photo() -> None:
 
 def test_fake_engine_finds_nothing_on_a_plain_photo() -> None:
     assert FakeEngine().find_object(bytes([9, 9, 9, 255]) * 12, SIZE) is None
+
+
+def test_a_loaded_engine_is_returned() -> None:
+    assert isinstance(try_load(FakeEngine), FakeEngine)
+
+
+def failing(error: Exception) -> Callable[[], CutoutEngine]:
+    def load() -> CutoutEngine:
+        raise error
+
+    return load
+
+
+@pytest.mark.parametrize(
+    ("error", "problem"),
+    [
+        (ModelMissingError("It is missing"), EngineProblem("It is missing", missing=True)),
+        (ModelDamagedError("It is damaged"), EngineProblem("It is damaged")),
+        (
+            RuntimeError("Compiling failed\nmore details"),
+            EngineProblem("The cutout model could not be loaded: Compiling failed"),
+        ),
+        (MemoryError(), EngineProblem("The cutout model could not be loaded: MemoryError")),
+    ],
+)
+def test_every_error_while_loading_has_a_reason(error: Exception, problem: EngineProblem) -> None:
+    assert try_load(failing(error)) == problem
