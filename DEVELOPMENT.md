@@ -40,7 +40,7 @@ To use it, download [model.onnx](https://huggingface.co/ZhengPeng7/BiRefNet-V2-D
 
 The tests then also run the real model, which takes about 20 seconds and up to 18 GB of memory. Leave this out with `uv run poe test -m "not real_model"`.
 
-On macOS, CoreML keeps a converted copy of the model (2.4 GB) in `~/Library/Caches/cutout/coreml`. It can be deleted at any time and is then made again.
+On macOS, CoreML keeps a converted copy of the model (2.4 GB) in `~/Library/Caches/cutout/coreml`. macOS itself caches another 1.2 GB, for the packaged app in `~/Library/Caches/de.ken.cutout`. Both can be deleted at any time and are then made again.
 
 ## Build a standalone app
 `uv run poe build` compiles the app with [Nuitka](https://nuitka.net) for the platform it runs on. It needs a C compiler: the Xcode Command Line Tools on macOS, Visual Studio with the C++ workload on Windows, or GCC and `patchelf` on Linux.
