@@ -9,7 +9,8 @@ from typing import Any
 
 import pytest
 from fake_engine import FakeEngine
-from main_window import exporter_of
+from main_window import exporter_of, model_of
+from model_server import no_installer
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from pytestqt.qtbot import QtBot
 
@@ -18,10 +19,13 @@ from cutout.viewmodels import BackgroundModel, SessionViewModel, ViewTransformMo
 
 QML_FILES = sorted(QML_DIR.rglob("*.qml"))
 
-SESSION = SessionViewModel(FakeEngine)
+SESSION = SessionViewModel(FakeEngine, no_installer())
 EXPORTER = exporter_of(SESSION)
+MODEL = model_of(SESSION)
+LICENSE = {"source": "https://127.0.0.1", "markdown": "# License"}
 # Values for files whose root object has required properties, by file name.
 INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
+    "AboutDialog.qml": {**LICENSE, "width": 400, "maximumHeight": 300},
     "ActionButton.qml": {"shortcutText": "Ctrl+A"},
     "BackgroundButton.qml": {"model": BackgroundModel(), "choice": 0, "shortcutText": "B"},
     "ClearDialog.qml": {"count": 3, "width": 400},
@@ -31,7 +35,12 @@ INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
     "ExportOptionsDialog.qml": {"exporter": EXPORTER},
     "ExportStatus.qml": {"exporter": EXPORTER},
     "ExportSummaryDialog.qml": {"exporter": EXPORTER, "maximumHeight": 300},
+    "LicenseText.qml": {"markdown": "# License"},
     "Main.qml": {"session": SESSION},
+    "ModelFlow.qml": {"model": MODEL, **LICENSE},
+    "ModelLicenseDialog.qml": {"markdown": "# License", "width": 400, "maximumHeight": 300},
+    "ModelOfferDialog.qml": {"model": MODEL, "source": LICENSE["source"], "width": 400},
+    "ModelStatus.qml": {"model": MODEL},
     "PhotoCanvas.qml": {
         "view": ViewTransformModel(),
         "originalTiles": [],

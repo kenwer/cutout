@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from fake_engine import FakeEngine, PausedEngine
+from model_server import no_installer
 from PySide6.QtCore import (
     QCoreApplication,
     QEvent,
@@ -90,7 +91,7 @@ def open_window(qtbot: QtBot) -> Iterator[OpenWindow]:
     opened: list[Callable[[], None]] = []
 
     def open_with(load: Callable[[], CutoutEngine]) -> Main:
-        session = SessionViewModel(load)
+        session = SessionViewModel(load, no_installer())
         engine = load_window(session)
         window = engine.rootObjects()[0]
         assert isinstance(window, QQuickWindow)

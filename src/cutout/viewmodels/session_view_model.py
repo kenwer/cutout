@@ -11,9 +11,11 @@ from PySide6.QtQml import QmlElement
 from cutout.core.cutout_engine import CutoutEngine, EngineProblem, try_load
 from cutout.core.image_files import PHOTO_SUFFIXES
 from cutout.core.main_view import main_message
+from cutout.core.model_installer import ModelInstaller
 from cutout.core.session import Job, JobResult, Photo, PhotoState, Session
 from cutout.viewmodels.current_image import CurrentImage
 from cutout.viewmodels.export_view_model import ExportViewModel
+from cutout.viewmodels.model_view_model import ModelViewModel
 from cutout.viewmodels.photo_images import TileProvider
 from cutout.viewmodels.photo_list_model import PhotoListModel
 from cutout.viewmodels.qt_types import QEnum, QmlUncreatable, qml_name
@@ -51,7 +53,7 @@ class SessionViewModel(QObject):
     # Separate, because the canvas loads its tiles again after every signal.
     imageChanged = Signal()
 
-    def __init__(self, load_engine: Callable[[], CutoutEngine]) -> None:
+    def __init__(self, load_engine: Callable[[], CutoutEngine], installer: ModelInstaller) -> None:
         super().__init__()
         self._load_engine = load_engine
         self._session = Session()
@@ -64,6 +66,8 @@ class SessionViewModel(QObject):
         self._image.changed.connect(self.changed)
         self._exporter = ExportViewModel(self._session, self._workers)
         self._exporter.photoOutdated.connect(self._reload)
+        self._model = ModelViewModel(installer, self._workers)
+        self._model.installed.connect(self.loadModel)
         self._refused = 0
 
     @property
@@ -74,9 +78,11 @@ class SessionViewModel(QObject):
     def stop(self) -> bool:
         """End all work, and return whether a worker thread is still busy with some.
 
-        Waits until a running export has removed its unfinished file, but not for a model call.
+        Waits until a running export or download has removed its unfinished file, but not for a
+        model call.
         """
         self._workers.stop()
+        self._model.stop()
         self._exporter.stop()
         return self._workers.busy
 
@@ -157,6 +163,12 @@ class SessionViewModel(QObject):
     def _get_exporter(self) -> ExportViewModel:
         return self._exporter
 
+    def _get_model(self) -> ModelViewModel:
+        return self._model
+
+    def _get_needs_model_file(self) -> bool:
+        return self._problem is not None and self._problem.needs_file
+
     def _get_count(self) -> int:
         return len(self._session.photos)
 
@@ -209,6 +221,7 @@ class SessionViewModel(QObject):
 
     photos = Property(QObject, _get_photos, constant=True)
     exporter = Property(ExportViewModel, _get_exporter, constant=True)
+    model = Property(ModelViewModel, _get_model, constant=True)
     count = Property(int, _get_count, notify=changed)
     readyCount = Property(int, _get_ready_count, notify=changed)
     failedCount = Property(int, _get_failed_count, notify=changed)
@@ -219,6 +232,8 @@ class SessionViewModel(QObject):
     message = Property(int, _get_message, notify=changed)
     # Why there is no model, or empty
     modelProblem = Property(str, _get_model_problem, notify=changed)
+    # Whether the model has to be downloaded or chosen, as it is missing or damaged
+    needsModelFile = Property(bool, _get_needs_model_file, notify=changed)
     # How many of the last opened addresses are not files on this computer
     refusedCount = Property(int, _get_refused_count, notify=changed)
     hasImage = Property(bool, _get_has_image, notify=imageChanged)

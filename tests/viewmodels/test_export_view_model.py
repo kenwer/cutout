@@ -5,6 +5,7 @@ from threading import Event
 import pytest
 from fake_engine import FakeEngine, PausedEngine
 from main_window import exporter_of
+from model_server import no_installer
 from PIL import Image
 from PySide6.QtCore import QObject, QUrl
 from pytestqt.qtbot import QtBot
@@ -30,7 +31,7 @@ def start(qtbot: QtBot, tmp_path: Path) -> Iterator[Start]:
     started: list[SessionViewModel] = []
 
     def create(engine: CutoutEngine, count: int) -> SessionViewModel:
-        session = SessionViewModel(lambda: engine)
+        session = SessionViewModel(lambda: engine, no_installer())
         started.append(session)
         session.loadModel()
         session.open([save_photo(tmp_path / f"{number}.png") for number in range(count)])

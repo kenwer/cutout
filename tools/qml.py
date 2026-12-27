@@ -116,7 +116,8 @@ def screenshot() -> int:
     sys.path.insert(0, str(ROOT / "tests"))
 
     from fake_engine import PausedEngine
-    from main_window import exporter_of
+    from main_window import exporter_of, model_of
+    from model_server import no_installer, run_server
     from PySide6.QtCore import QDeadlineTimer, QEvent, Qt, QUrl
     from PySide6.QtGui import QColor, QGuiApplication, QImage
     from PySide6.QtQml import QQmlApplicationEngine
@@ -125,7 +126,8 @@ def screenshot() -> int:
 
     from cutout.app import load_window
     from cutout.core.cutout_engine import CutoutEngine
-    from cutout.core.model_file import ModelMissingError
+    from cutout.core.model_file import MODEL, ModelMissingError, ModelVersion
+    from cutout.core.model_installer import ModelInstaller
     from cutout.viewmodels import PhotoListModel, SessionViewModel
 
     app = QGuiApplication([])
@@ -136,8 +138,10 @@ def screenshot() -> int:
     Message = SessionViewModel.Message
     PhotoState = PhotoListModel.State
 
-    def open_window(load: Callable[[], CutoutEngine]) -> tuple[SessionViewModel, QQuickWindow]:
-        session = SessionViewModel(load)
+    def open_window(
+        load: Callable[[], CutoutEngine], installer: ModelInstaller | None = None
+    ) -> tuple[SessionViewModel, QQuickWindow]:
+        session = SessionViewModel(load, installer or no_installer())
         engine = load_window(session)
         opened.append((session, engine))
         window = engine.rootObjects()[0]
@@ -145,13 +149,16 @@ def screenshot() -> int:
         session.loadModel()
         return session, window
 
+    def wait_until(condition: Callable[[], bool]) -> None:
+        deadline = QDeadlineTimer(10_000)
+        while not condition():
+            if deadline.hasExpired():
+                sys.exit("The window did not reach the expected state")
+            app.processEvents()
+
     def wait(session: QObject, **expected: int) -> None:
         """Wait for values of a view model, so that the pictures do not depend on the speed."""
-        deadline = QDeadlineTimer(10_000)
-        while any(session.property(name) != value for name, value in expected.items()):
-            if deadline.hasExpired():
-                sys.exit(f"The window did not reach {expected}")
-            app.processEvents()
+        wait_until(lambda: all(session.property(name) == value for name, value in expected.items()))
 
     def save(session: SessionViewModel, window: QQuickWindow, name: str) -> None:
         photos = session.property("photos")
@@ -217,11 +224,37 @@ def screenshot() -> int:
         engine.allow(len(paths))
         session.stop()
 
-        session, window = open_window(model_missing)
-        session.open(urls)
-        wait(session, message=Message.ModelMissing)
-        save(session, window, "model-missing")
-        session.stop()
+        for name, size in {"model": (960, 640), "model-small": (480, 320)}.items():
+            with run_server() as server:
+                # The size of the real model, so that the dialogs show it
+                model = ModelVersion(server.url, MODEL.size, MODEL.sha256)
+                installer = ModelInstaller(model, Path(folder) / name)
+                session, window = open_window(model_missing, installer)
+                window.resize(*size)
+                wait(session, needsModelFile=True)
+                save(session, window, f"{name}-missing-no-photos")
+                session.open(urls)
+                wait(session, message=Message.ModelMissing)
+                save(session, window, f"{name}-missing")
+                press_button(window, "About")
+                save(session, window, f"{name}-about")
+                press_button(window, "Close")
+                press_button(window, "Get the model...")
+                save(session, window, f"{name}-offer")
+                press_button(window, "Download")
+                save(session, window, f"{name}-license")
+                # The server sends 150 MB and then waits.
+                server.headers = {"Content-Length": str(model.size)}
+                server.content = bytes(300_000_000)
+                server.go_on.clear()
+                press_button(window, "I accept")
+                downloader = model_of(session)
+                wait_until(lambda downloader=downloader: downloader.property("done") >= 149_000_000)
+                save(session, window, f"{name}-progress")
+                server.go_on.set()
+                wait_until(lambda downloader=downloader: downloader.property("problem"))
+                save(session, window, f"{name}-error")
+                session.stop()
 
         for name, size in {"export": (960, 640), "export-small": (480, 320)}.items():
             target = Path(folder) / f"Specimens of {name}"

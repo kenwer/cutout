@@ -7,6 +7,8 @@ from PySide6.QtGui import QKeySequence
 from PySide6.QtQml import QmlElement
 
 from cutout.core.app_info import window_title
+from cutout.core.model_file import MODEL_PAGE
+from cutout.core.model_licenses import license_text
 
 QML_IMPORT_NAME = "Cutout"
 QML_IMPORT_MAJOR_VERSION = 1
@@ -20,6 +22,17 @@ class AppViewModel(QObject):
         return window_title("Cutout", version("cutout"))
 
     title = Property(str, _title, constant=True)
+
+    def _model_page(self) -> str:
+        return MODEL_PAGE
+
+    def _model_license(self) -> str:
+        return license_text()
+
+    # Where the cutout model comes from, for people
+    modelPage = Property(str, _model_page, constant=True)
+    # The licenses of the cutout model as Markdown
+    modelLicense = Property(str, _model_license, constant=True)
 
     @Slot(str, result=str)
     def shortcutText(self, shortcut: str) -> str:

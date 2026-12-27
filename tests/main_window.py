@@ -8,7 +8,7 @@ from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
 
 from cutout.app import load_window
-from cutout.viewmodels import ExportViewModel, SessionViewModel
+from cutout.viewmodels import ExportViewModel, ModelViewModel, SessionViewModel
 
 
 def open_window(session: SessionViewModel) -> tuple[QQuickWindow, Callable[[], None]]:
@@ -60,3 +60,7 @@ def click_button(window: QQuickWindow, text: str) -> None:
 def exporter_of(session: SessionViewModel) -> ExportViewModel:
     # QObject.property only knows the types of Qt itself.
     return cast(ExportViewModel, session.exporter)
+
+
+def model_of(session: SessionViewModel) -> ModelViewModel:
+    return cast(ModelViewModel, session.model)

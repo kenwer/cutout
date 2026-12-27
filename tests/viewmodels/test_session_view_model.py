@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 from fake_engine import FakeEngine, PausedEngine
+from model_server import no_installer
 from PySide6.QtCore import QSizeF, QUrl
 from PySide6.QtGui import QColor, QImage
 from pytestqt.qtbot import QtBot
@@ -23,7 +24,7 @@ def start(qtbot: QtBot) -> Iterator[Open]:
     started: list[SessionViewModel] = []
 
     def create(load: Callable[[], CutoutEngine]) -> SessionViewModel:
-        session = SessionViewModel(load)
+        session = SessionViewModel(load, no_installer())
         started.append(session)
         session.loadModel()
         return session

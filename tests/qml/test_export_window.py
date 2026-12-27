@@ -15,6 +15,7 @@ from main_window import (
     visible_items,
     visible_texts,
 )
+from model_server import no_installer
 from PIL import Image
 from PySide6.QtCore import QMetaObject, QObject, Qt, QUrl
 from PySide6.QtQuick import QQuickItem, QQuickWindow
@@ -32,7 +33,7 @@ class Export:
 
     def __init__(self, qtbot: QtBot, folder: Path) -> None:
         self.engine = PausedEngine()
-        self.session = SessionViewModel(lambda: self.engine)
+        self.session = SessionViewModel(lambda: self.engine, no_installer())
         self.window, self.close = open_window(self.session)
         self.folder = folder / "export"
         self.folder.mkdir()

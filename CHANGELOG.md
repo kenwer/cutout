@@ -10,11 +10,14 @@
 - Export all cutouts as PNG, cropped or with the full dimensions of the photo, with a summary of the failures
 - Macs with less than 32 GB of memory compute cutouts on the CPU, which is slower but needs less memory
 - HEIF photos that describe their colors without an ICC profile, such as HLG, PQ and Display P3, have the right colors on the screen and in the PNG
+- The app downloads the cutout model after you have accepted its licenses, or copies it from a file
+- "About" shows the version, the source of the cutout model and its licenses
 - [Dev] Project scaffold with an empty main window
 - [Dev] Standalone app build with Nuitka, tested on macOS
 - [Dev] `--self-test` option that checks the image libraries, `onnxruntime` and zstd in the packaged app
 - [Dev] `--measure` option that prints the time and memory for one cutout, on macOS
 - [Dev] Photos are read upright and converted to 8 bit sRGB for the screen and the model
+- [Dev] The tests cannot connect to other computers
 - [Dev] Cutout engine that finds the main object of a photo with BiRefNet
 - [Dev] Cutouts can be cropped and saved as PNG without replacing other files
 - [Dev] Session that holds many photos and decides which one is loaded and computed next

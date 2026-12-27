@@ -8,6 +8,9 @@ Pane {
     id: root
 
     required property SessionViewModel session
+    readonly property ModelViewModel model: session.model
+    // Whether the message can offer to get the model, or say how far that is
+    readonly property bool needsModel: session.needsModelFile && [SessionViewModel.NoPhotos, SessionViewModel.ModelMissing, SessionViewModel.ModelFailed].includes(session.message)
     readonly property bool busy: {
         switch (session.message) {
         case SessionViewModel.Loading:
@@ -15,11 +18,16 @@ Pane {
         case SessionViewModel.Computing:
         case SessionViewModel.LoadingModel:
             return true;
+        case SessionViewModel.ModelMissing:
+        case SessionViewModel.ModelFailed:
+            return model.active;
         default:
             return false;
         }
     }
     readonly property string text: {
+        if (needsModel && model.active && session.message !== SessionViewModel.NoPhotos)
+            return qsTr("The cutout starts when the model is ready (%1%).").arg(Math.floor(100 * model.done / model.size));
         switch (session.message) {
         case SessionViewModel.NoPhotos:
             return qsTr("Drop photos here, or open them.");
@@ -46,6 +54,8 @@ Pane {
         }
     }
 
+    signal modelRequested
+
     visible: session.message !== SessionViewModel.Nothing
     padding: 12
 
@@ -66,12 +76,36 @@ Pane {
             Accessible.ignored: true
         }
 
-        Label {
-            Layout.fillWidth: true
-            horizontalAlignment: root.busy ? Text.AlignLeft : Text.AlignHCenter
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            text: root.text
+        ColumnLayout {
+            spacing: 8
+
+            Label {
+                Layout.fillWidth: true
+                horizontalAlignment: root.busy ? Text.AlignLeft : Text.AlignHCenter
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: root.text
+            }
+
+            Label {
+                Layout.alignment: Qt.AlignHCenter
+                visible: modelButton.visible && text !== ""
+                textFormat: Text.PlainText
+                text: {
+                    if (root.model.canceled)
+                        return qsTr("You canceled it.");
+                    return root.session.message === SessionViewModel.NoPhotos ? qsTr("%1.").arg(root.session.modelProblem) : "";
+                }
+            }
+
+            Button {
+                id: modelButton
+
+                Layout.alignment: Qt.AlignHCenter
+                visible: root.needsModel && !root.model.active
+                text: qsTr("Get the model...")
+                onClicked: root.modelRequested()
+            }
         }
     }
 }

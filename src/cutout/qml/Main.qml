@@ -52,6 +52,13 @@ ApplicationWindow {
         onTriggered: clearDialog.open()
     }
 
+    Action {
+        id: aboutAction
+
+        text: qsTr("About")
+        onTriggered: aboutDialog.open()
+    }
+
     // The keys work wherever the focus is, so the list itself does not handle them.
     Action {
         shortcut: "Up"
@@ -118,6 +125,16 @@ ApplicationWindow {
         onAccepted: root.session.clear()
     }
 
+    AboutDialog {
+        id: aboutDialog
+
+        width: Math.min(640, root.width - 32)
+        maximumHeight: root.height - 32
+        title: app.title
+        source: app.modelPage
+        markdown: app.modelLicense
+    }
+
     // Gets the keys that the focused control does not use. A Shortcut would not report the release.
     FocusScope {
         anchors.fill: parent
@@ -156,6 +173,10 @@ ApplicationWindow {
 
                 Item {
                     Layout.fillWidth: true
+                }
+
+                Button {
+                    action: aboutAction
                 }
 
                 ActionButton {
@@ -217,6 +238,7 @@ ApplicationWindow {
                             y: root.session.hasImage ? parent.height - height - 16 : (parent.height - height) / 2
                             width: Math.min(implicitWidth, parent.width - 32)
                             session: root.session
+                            onModelRequested: modelFlow.offer()
                         }
                     }
 
@@ -302,13 +324,13 @@ ApplicationWindow {
                 }
             }
 
-            // The export goes below the photos in a small window
+            // The progress goes below the photos in a small window
             GridLayout {
                 id: statusLine
 
                 Layout.fillWidth: true
                 Layout.margins: 8
-                columns: photoStatus.implicitWidth + columnSpacing + exportStatus.implicitWidth <= width ? 2 : 1
+                columns: photoStatus.implicitWidth + columnSpacing + Math.max(exportStatus.implicitWidth, modelStatus.implicitWidth) <= width ? 2 : 1
 
                 RowLayout {
                     id: photoStatus
@@ -343,7 +365,8 @@ ApplicationWindow {
                         horizontalAlignment: Text.AlignRight
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
-                        text: root.session.modelProblem ? qsTr("! %1").arg(root.session.modelProblem) : ""
+                        // Stays visible when it is empty, because it fills the line
+                        text: root.session.modelProblem && !root.session.model.active ? qsTr("! %1").arg(root.session.modelProblem) : ""
                     }
                 }
 
@@ -351,6 +374,13 @@ ApplicationWindow {
                     id: exportStatus
 
                     exporter: root.session.exporter
+                }
+
+                // Never at the same time as an export, which needs the model
+                ModelStatus {
+                    id: modelStatus
+
+                    model: root.session.model
                 }
             }
         }
@@ -362,6 +392,15 @@ ApplicationWindow {
         anchors.fill: parent
         exporter: root.session.exporter
         onClosingConfirmed: root.close()
+    }
+
+    ModelFlow {
+        id: modelFlow
+
+        anchors.fill: parent
+        model: root.session.model
+        source: app.modelPage
+        markdown: app.modelLicense
     }
 
     DropArea {

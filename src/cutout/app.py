@@ -9,6 +9,8 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 
 from cutout.core.cutout_engine import CutoutEngine
+from cutout.core.model_file import MODEL, data_dir
+from cutout.core.model_installer import ModelInstaller, remove_unfinished
 from cutout.viewmodels import SessionViewModel
 from cutout.viewmodels.photo_images import PROVIDER_ID
 
@@ -32,7 +34,7 @@ def main() -> int:
             processor = Processor.CPU if options.cpu else Processor.COREML_GPU
         return measure.run(options.measure, processor)
     app = QGuiApplication(sys.argv)
-    session = SessionViewModel(load_model)
+    session = SessionViewModel(load_model, ModelInstaller(MODEL, data_dir(), space_to_load))
     engine = load_window(session)
     if not engine.rootObjects():
         return 1
@@ -60,10 +62,18 @@ def load_window(session: SessionViewModel) -> QQmlApplicationEngine:
 
 def load_model() -> CutoutEngine:
     """Load the real cutout model. Only main does this, so that no test uses it by accident."""
+    remove_unfinished(data_dir())
     # Imported here, because this can take longer than opening the window.
     from cutout.core.birefnet import load_birefnet
 
     return load_birefnet()
+
+
+def space_to_load() -> int:
+    """Return how much disk space the first loading of the real model needs."""
+    from cutout.core import birefnet
+
+    return birefnet.space_to_load()
 
 
 def _parse_options() -> argparse.Namespace:
