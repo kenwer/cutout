@@ -8,7 +8,8 @@ Button {
     required property string shortcutText
 
     Accessible.description: shortcutText
-    ToolTip.visible: hovered || visualFocus
+    // Not while it is pressed, because it covers the edge of the photo
+    ToolTip.visible: (hovered || visualFocus) && !pressed
     ToolTip.delay: Application.styleHints.mousePressAndHoldInterval
     ToolTip.text: qsTr("%1 (%2)").arg(text).arg(shortcutText)
 }

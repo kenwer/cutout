@@ -6,6 +6,7 @@ from PySide6.QtCore import QRect, QSize, QSizeF
 from PySide6.QtGui import QImage
 from PySide6.QtQuick import QQuickImageProvider
 
+from cutout.core.main_view import is_opaque
 from cutout.core.tiles import split_into_tiles
 
 PROVIDER_ID = "photo"
@@ -21,14 +22,25 @@ class TiledImage:
 
 
 def tile_pixels(pixels: bytes | memoryview, width: int, height: int) -> TiledImage:
-    """Divide 8 bit RGBA pixels with straight alpha into tiles that own their pixels."""
-    whole = QImage(pixels, width, height, width * 4, QImage.Format.Format_RGBA8888)
-    areas = split_into_tiles(width, height)
+    """Divide 8 bit RGBA pixels with straight alpha into tiles.
+
+    The tiles of an opaque image share its pixels, which saves 131 MB for 33 megapixels.
+    """
     # The format that graphics cards use, as Qt would otherwise convert it on the GUI thread.
-    tiles = [
-        whole.copy(QRect(*area)).convertToFormat(QImage.Format.Format_RGBA8888_Premultiplied)
-        for area in areas
-    ]
+    premultiplied = QImage.Format.Format_RGBA8888_Premultiplied
+    areas = split_into_tiles(width, height)
+    stride = width * 4
+    if is_opaque(pixels):
+        # Opaque pixels are the same in both formats. PySide keeps the buffer until the last copy
+        # of the QImage is gone, also the ones inside Qt.
+        buffer = memoryview(pixels)
+        tiles = [
+            QImage(buffer[y * stride + x * 4 :], tile_width, tile_height, stride, premultiplied)
+            for x, y, tile_width, tile_height in areas
+        ]
+    else:
+        whole = QImage(pixels, width, height, stride, QImage.Format.Format_RGBA8888)
+        tiles = [whole.copy(QRect(*area)).convertToFormat(premultiplied) for area in areas]
     return TiledImage(QSizeF(width, height), [(area.x, area.y) for area in areas], tiles)
 
 

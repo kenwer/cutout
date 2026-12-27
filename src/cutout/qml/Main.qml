@@ -10,6 +10,9 @@ ApplicationWindow {
     id: root
 
     required property SessionViewModel session
+    // While the key O or the button is held. Every way to lose the focus ends it, because the
+    // release may then go to another window or a dialog.
+    property bool showsOriginal: false
 
     width: 960
     height: 640
@@ -20,6 +23,10 @@ ApplicationWindow {
 
     AppViewModel {
         id: app
+    }
+
+    BackgroundModel {
+        id: backgroundModel
     }
 
     ViewTransformModel {
@@ -83,6 +90,15 @@ ApplicationWindow {
         onTriggered: photoView.showActualSize()
     }
 
+    Shortcut {
+        id: backgroundShortcut
+
+        sequence: "B"
+        // Holding the key would make the photo flash.
+        autoRepeat: false
+        onActivated: backgroundModel.next()
+    }
+
     FileDialog {
         id: openDialog
 
@@ -101,127 +117,212 @@ ApplicationWindow {
         onAccepted: root.session.clear()
     }
 
-    ColumnLayout {
+    // Gets the keys that the focused control does not use. A Shortcut would not report the release.
+    FocusScope {
         anchors.fill: parent
-        spacing: 0
-
-        RowLayout {
-            Layout.margins: 8
-
-            ActionButton {
-                action: openAction
-                shortcutText: app.shortcutText(openAction.shortcut)
-            }
-
-            Button {
-                action: clearAction
-            }
+        focus: true
+        // Also false while another window is active
+        onActiveFocusChanged: {
+            if (!activeFocus)
+                root.showsOriginal = false;
+        }
+        Keys.onPressed: event => {
+            event.accepted = event.key === Qt.Key_O && event.modifiers === Qt.NoModifier;
+            if (event.accepted && !event.isAutoRepeat)
+                root.showsOriginal = true;
+        }
+        Keys.onReleased: event => {
+            event.accepted = event.key === Qt.Key_O;
+            if (event.accepted && !event.isAutoRepeat)
+                root.showsOriginal = false;
         }
 
-        RowLayout {
+        ColumnLayout {
+            anchors.fill: parent
             spacing: 0
 
-            ListView {
-                id: photoList
+            RowLayout {
+                Layout.margins: 8
 
-                Layout.preferredWidth: Math.min(260, root.width * 0.4)
-                Layout.fillHeight: true
-                clip: true
-                model: root.session.photos
-                currentIndex: root.session.currentIndex
-                keyNavigationEnabled: false
-                highlightMoveDuration: 0
-                boundsBehavior: Flickable.StopAtBounds
-                Accessible.role: Accessible.List
-                Accessible.name: qsTr("Photos")
-                ScrollBar.vertical: ScrollBar {}
+                ActionButton {
+                    action: openAction
+                    shortcutText: app.shortcutText(openAction.shortcut)
+                }
 
-                delegate: PhotoRow {
-                    required property int index
-
-                    width: ListView.view.width
-                    highlighted: ListView.isCurrentItem
-                    onClicked: root.session.select(index)
+                Button {
+                    action: clearAction
                 }
             }
 
-            ColumnLayout {
+            RowLayout {
                 spacing: 0
 
-                Rectangle {
-                    Layout.fillWidth: true
+                ListView {
+                    id: photoList
+
+                    Layout.preferredWidth: Math.min(260, root.width * 0.4)
                     Layout.fillHeight: true
-                    color: root.palette.mid
+                    clip: true
+                    model: root.session.photos
+                    currentIndex: root.session.currentIndex
+                    keyNavigationEnabled: false
+                    highlightMoveDuration: 0
+                    boundsBehavior: Flickable.StopAtBounds
+                    Accessible.role: Accessible.List
+                    Accessible.name: qsTr("Photos")
+                    ScrollBar.vertical: ScrollBar {}
 
-                    PhotoCanvas {
-                        anchors.fill: parent
-                        visible: root.session.hasImage
-                        view: photoView
-                        tiles: root.session.tiles
-                        checkered: root.session.showsCutout
-                        Accessible.role: Accessible.Graphic
-                        Accessible.name: checkered ? qsTr("Cutout of %1").arg(root.session.currentName) : qsTr("Photo %1").arg(root.session.currentName)
-                    }
+                    delegate: PhotoRow {
+                        required property int index
 
-                    // In the middle, or at the bottom if there is an image to look at
-                    PhotoMessage {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: root.session.hasImage ? parent.height - height - 16 : (parent.height - height) / 2
-                        width: Math.min(implicitWidth, parent.width - 32)
-                        session: root.session
+                        width: ListView.view.width
+                        highlighted: ListView.isCurrentItem
+                        onClicked: root.session.select(index)
                     }
                 }
 
-                RowLayout {
-                    Layout.margins: 8
+                ColumnLayout {
+                    spacing: 0
 
-                    Item {
+                    Rectangle {
                         Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        color: root.palette.mid
+
+                        PhotoCanvas {
+                            anchors.fill: parent
+                            visible: root.session.hasImage
+                            view: photoView
+                            originalTiles: root.session.originalTiles
+                            cutoutTiles: root.session.cutoutTiles
+                            background: backgroundModel.current
+                            showsOriginal: root.showsOriginal
+                            Accessible.role: Accessible.Graphic
+                            Accessible.name: showsCutout ? qsTr("Cutout of %1").arg(root.session.currentName) : qsTr("Photo %1").arg(root.session.currentName)
+                        }
+
+                        // In the middle, or at the bottom if there is an image to look at
+                        PhotoMessage {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: root.session.hasImage ? parent.height - height - 16 : (parent.height - height) / 2
+                            width: Math.min(implicitWidth, parent.width - 32)
+                            session: root.session
+                        }
                     }
 
-                    ActionButton {
-                        action: fitAction
-                        shortcutText: app.shortcutText(fitAction.shortcut)
-                    }
+                    // The background and the view, below each other in a small window
+                    GridLayout {
+                        id: viewBar
 
-                    ActionButton {
-                        action: actualSizeAction
-                        shortcutText: app.shortcutText(actualSizeAction.shortcut)
+                        Layout.fillWidth: true
+                        Layout.margins: 8
+                        columns: backgroundLabel.implicitWidth + backgroundButtons.implicitWidth + viewButtons.implicitWidth + 2 * columnSpacing <= width ? 3 : 1
+
+                        Label {
+                            id: backgroundLabel
+
+                            visible: viewBar.columns > 1
+                            text: qsTr("Background")
+                            Accessible.ignored: true
+                        }
+
+                        RowLayout {
+                            id: backgroundButtons
+
+                            BackgroundButton {
+                                text: qsTr("Checkered")
+                                choice: BackgroundModel.Checkerboard
+                                model: backgroundModel
+                                shortcutText: app.shortcutText(backgroundShortcut.sequence)
+                            }
+
+                            BackgroundButton {
+                                text: qsTr("White")
+                                choice: BackgroundModel.White
+                                model: backgroundModel
+                                shortcutText: app.shortcutText(backgroundShortcut.sequence)
+                            }
+
+                            BackgroundButton {
+                                text: qsTr("Black")
+                                choice: BackgroundModel.Black
+                                model: backgroundModel
+                                shortcutText: app.shortcutText(backgroundShortcut.sequence)
+                            }
+
+                            Item {
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        RowLayout {
+                            id: viewButtons
+
+                            Layout.alignment: Qt.AlignRight
+
+                            ActionButton {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                Layout.minimumWidth: implicitContentWidth + leftPadding + rightPadding
+                                text: qsTr("Show original")
+                                shortcutText: qsTr("hold %1").arg(app.shortcutText("O"))
+                                // It stays enabled while it is held, also if the next photo has no cutout.
+                                enabled: root.session.hasCutout || root.showsOriginal
+                                down: root.showsOriginal
+                                onPressedChanged: root.showsOriginal = pressed
+                            }
+
+                            ActionButton {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                Layout.minimumWidth: implicitContentWidth + leftPadding + rightPadding
+                                action: fitAction
+                                shortcutText: app.shortcutText(fitAction.shortcut)
+                            }
+
+                            ActionButton {
+                                Layout.fillWidth: true
+                                Layout.maximumWidth: implicitWidth
+                                Layout.minimumWidth: implicitContentWidth + leftPadding + rightPadding
+                                action: actualSizeAction
+                                shortcutText: app.shortcutText(actualSizeAction.shortcut)
+                            }
+                        }
                     }
                 }
             }
-        }
 
-        RowLayout {
-            Layout.margins: 8
-            Layout.minimumHeight: nextFailedButton.implicitHeight
+            RowLayout {
+                Layout.margins: 8
+                Layout.minimumHeight: nextFailedButton.implicitHeight
 
-            Label {
-                text: root.session.count ? qsTr("%1 of %2 ready").arg(root.session.readyCount).arg(root.session.count) : qsTr("No photos")
-            }
+                Label {
+                    text: root.session.count ? qsTr("%1 of %2 ready").arg(root.session.readyCount).arg(root.session.count) : qsTr("No photos")
+                }
 
-            Button {
-                id: nextFailedButton
+                Button {
+                    id: nextFailedButton
 
-                action: nextFailedAction
-                visible: root.session.failedCount > 0
-                Accessible.description: qsTr("Go to the next failed photo")
-                ToolTip.visible: hovered || visualFocus
-                ToolTip.delay: Application.styleHints.mousePressAndHoldInterval
-                ToolTip.text: qsTr("Go to the next failed photo")
-            }
+                    action: nextFailedAction
+                    visible: root.session.failedCount > 0
+                    Accessible.description: qsTr("Go to the next failed photo")
+                    ToolTip.visible: hovered || visualFocus
+                    ToolTip.delay: Application.styleHints.mousePressAndHoldInterval
+                    ToolTip.text: qsTr("Go to the next failed photo")
+                }
 
-            Label {
-                visible: root.session.refusedCount > 0
-                text: qsTr("Not opened, because they are not files on this computer: %1").arg(root.session.refusedCount)
-            }
+                Label {
+                    visible: root.session.refusedCount > 0
+                    text: qsTr("Not opened, because they are not files on this computer: %1").arg(root.session.refusedCount)
+                }
 
-            Label {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignRight
-                elide: Text.ElideRight
-                textFormat: Text.PlainText
-                text: root.session.modelProblem ? qsTr("! %1").arg(root.session.modelProblem) : ""
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignRight
+                    elide: Text.ElideRight
+                    textFormat: Text.PlainText
+                    text: root.session.modelProblem ? qsTr("! %1").arg(root.session.modelProblem) : ""
+                }
             }
         }
     }

@@ -116,7 +116,7 @@ def screenshot() -> int:
     sys.path.insert(0, str(ROOT / "tests"))
 
     from fake_engine import PausedEngine
-    from PySide6.QtCore import QDeadlineTimer, QEvent, QUrl
+    from PySide6.QtCore import QDeadlineTimer, QEvent, Qt, QUrl
     from PySide6.QtGui import QColor, QGuiApplication, QImage
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtQuick import QQuickWindow
@@ -188,6 +188,18 @@ def screenshot() -> int:
         session.open(urls)
         wait(session, readyCount=1, failedCount=2, message=Message.Nothing)
         save(session, window, "ready")
+        press_button(window, "White")
+        save(session, window, "ready-white")
+        press_button(window, "Black")
+        save(session, window, "ready-black")
+        QTest.keyPress(window, Qt.Key.Key_O)
+        save(session, window, "original")
+        QTest.keyRelease(window, Qt.Key.Key_O)
+        size = window.size()
+        window.resize(window.minimumSize())
+        save(session, window, "small")
+        window.resize(size)
+        press_button(window, "Checkered")
         session.select(paths.index(plate))
         wait(session, message=Message.NoCutout, hasImage=True)
         save(session, window, "no-object")
@@ -227,7 +239,11 @@ def press_button(window: QObject, text: str) -> None:
     from PySide6.QtQuick import QQuickItem
 
     for item in window.findChildren(QQuickItem):
-        if item.isVisible() and item.inherits("QQuickButton") and item.property("text") == text:
+        if (
+            item.isVisible()
+            and item.inherits("QQuickAbstractButton")
+            and item.property("text") == text
+        ):
             QMetaObject.invokeMethod(item, "click")
             return
     sys.exit(f"There is no button {text}")

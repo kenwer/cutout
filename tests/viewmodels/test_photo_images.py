@@ -1,4 +1,8 @@
+import gc
+
+import numpy as np
 from PySide6.QtCore import QSize, QSizeF
+from PySide6.QtGui import QImage
 
 from cutout.core import tiles
 from cutout.viewmodels.photo_images import TileProvider, tile_pixels
@@ -17,6 +21,23 @@ def test_tiles_hold_the_pixels_of_the_photo() -> None:
     assert [tile.size() for tile in image.tiles] == [QSize(width - 2, 2), QSize(2, 2)]
     assert image.tiles[0].pixelColor(300, 1).getRgb() == (44, 1, 1, 255)
     assert image.tiles[1].pixelColor(1, 0).getRgb() == (1, 16, 0, 255)
+
+
+def test_tiles_of_an_opaque_photo_share_its_pixels() -> None:
+    pixels = bytes([10, 20, 30, 255]) * 4
+
+    image = tile_pixels(pixels, 2, 2)
+
+    assert np.shares_memory(np.frombuffer(image.tiles[0].constBits(), np.uint8), as_array(pixels))
+    # A copy, as Qt makes them, keeps the pixels alive.
+    copy = QImage(image.tiles[0])
+    del image, pixels
+    gc.collect()
+    assert copy.pixelColor(1, 1).getRgb() == (10, 20, 30, 255)
+
+
+def as_array(pixels: bytes) -> np.ndarray:
+    return np.frombuffer(pixels, np.uint8)
 
 
 def test_transparency_is_kept() -> None:

@@ -12,7 +12,7 @@ from cutout.core.session import DecodedPhoto, Photo, PhotoState
 
 @dataclass(frozen=True, eq=False)
 class PhotoImage:
-    """An image of a photo: its cutout, or the original if there is no mask."""
+    """The original of a photo, and its cutout if there is a mask."""
 
     photo: Photo
     decoded: DecodedPhoto
@@ -27,11 +27,24 @@ class PhotoImage:
             and self.mask is other.mask
         )
 
-    def pixels(self) -> bytes | memoryview:
-        """Return the image in the format of srgb_pixels. Call it on a worker thread."""
+    def cutout(self) -> memoryview | None:
+        """Return the cutout in the format of srgb_pixels. Call it on a worker thread."""
         if self.mask is None:
-            return self.decoded.pixels
+            return None
         return cutout_pixels(self.decoded.pixels, self.mask.decompress())
+
+
+class Background(Enum):
+    """What is shown behind the transparent parts of a cutout. It never changes the export."""
+
+    CHECKERBOARD = auto()
+    WHITE = auto()
+    BLACK = auto()
+
+    def next(self) -> Background:
+        """Return the background that follows, and the first one after the last."""
+        backgrounds = list(Background)
+        return backgrounds[(backgrounds.index(self) + 1) % len(backgrounds)]
 
 
 class Message(Enum):
@@ -51,7 +64,7 @@ class Message(Enum):
 
 
 def best_image(photo: Photo | None) -> PhotoImage | None:
-    """Return the cutout if it is ready, otherwise the original, or None if it is not decoded."""
+    """Return the original with its cutout if that is ready, or None if it is not decoded."""
     if photo is None or photo.decoded is None:
         return None
     mask = photo.mask if photo.state is PhotoState.READY else None
@@ -87,6 +100,11 @@ def main_message(
     if isinstance(engine, EngineProblem):
         return Message.MODEL_MISSING if engine.missing else Message.MODEL_FAILED
     return Message.WAITING
+
+
+def is_opaque(pixels: bytes | memoryview) -> bool:
+    """Return whether an image in the format of srgb_pixels has no transparency."""
+    return bool(np.frombuffer(pixels, np.uint8)[3::4].min(initial=255) == 255)
 
 
 def cutout_pixels(pixels: bytes, mask: bytes) -> memoryview:

@@ -46,7 +46,7 @@ def test_late_image_of_the_previous_photo_is_discarded(workers: ManualWorkers) -
 
     workers.finish()
 
-    assert image.tiles == []
+    assert image.original_tiles == []
     # The second photo was left before its turn, so its image is never made.
     workers.finish()
     assert image.shown and image.shown.photo is third
@@ -58,11 +58,11 @@ def test_another_photo_hides_the_image_but_keeps_its_size(workers: ManualWorkers
     image = CurrentImage(workers)
     image.update(make_photo(2))
     workers.finish()
-    assert len(image.tiles) == 1
+    assert (len(image.original_tiles), len(image.cutout_tiles)) == (1, 0)
 
     image.update(make_photo(2))
 
-    assert (image.shown, image.tiles, image.size) == (None, [], QSizeF(2, 1))
+    assert (image.shown, image.original_tiles, image.size) == (None, [], QSizeF(2, 1))
 
 
 def test_the_original_stays_until_the_cutout_is_made(workers: ManualWorkers) -> None:
@@ -79,6 +79,9 @@ def test_the_original_stays_until_the_cutout_is_made(workers: ManualWorkers) -> 
     assert image.shown is original
     workers.finish()
     assert image.shown and image.shown.mask is photo.mask
+    # Both are there now, and are different images.
+    assert len(image.original_tiles) == len(image.cutout_tiles) == 1
+    assert image.original_tiles != image.cutout_tiles
 
 
 def test_an_image_that_cannot_be_made_is_tried_again_when_coming_back(

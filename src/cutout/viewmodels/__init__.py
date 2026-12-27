@@ -5,8 +5,15 @@ here, otherwise QML cannot find its types.
 """
 
 from cutout.viewmodels.app_view_model import AppViewModel
+from cutout.viewmodels.background_model import BackgroundModel
 from cutout.viewmodels.photo_list_model import PhotoListModel
 from cutout.viewmodels.session_view_model import SessionViewModel
 from cutout.viewmodels.view_transform_model import ViewTransformModel
 
-__all__ = ["AppViewModel", "PhotoListModel", "SessionViewModel", "ViewTransformModel"]
+__all__ = [
+    "AppViewModel",
+    "BackgroundModel",
+    "PhotoListModel",
+    "SessionViewModel",
+    "ViewTransformModel",
+]

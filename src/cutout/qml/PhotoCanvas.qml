@@ -3,15 +3,20 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Cutout
 
-// Shows an image with the zoom and position of a view, and turns input into changes of the view.
+// Shows a photo or its cutout with the zoom and position of a view, and turns input into changes of the view.
 Item {
     id: root
 
     required property ViewTransformModel view
-    // The parts of the image, each with its position x and y in photo pixels and its source
-    required property list<var> tiles
-    // Shows the transparent parts of a cutout
-    required property bool checkered
+    // The parts of each image, with their position x and y in photo pixels and their source
+    required property list<var> originalTiles
+    // Empty without a cutout
+    required property list<var> cutoutTiles
+    // A BackgroundModel.Choice, only shown behind a cutout
+    required property int background
+    // Shows the original although there is a cutout
+    required property bool showsOriginal
+    readonly property bool showsCutout: cutoutTiles.length > 0 && !showsOriginal
     readonly property size imageSize: view.photoSize
     // Read through all parents, so that the binding follows a move of any of them
     readonly property point windowPosition: {
@@ -30,40 +35,36 @@ Item {
         root.view.devicePixelRatio: Screen.devicePixelRatio
     }
 
-    // Moves with the image, but its squares keep their size
-    Image {
+    Rectangle {
         x: root.view.offsetX
         y: root.view.offsetY
         width: root.imageSize.width * root.view.scale
         height: root.imageSize.height * root.view.scale
-        visible: root.checkered
-        source: "checkerboard.png"
-        fillMode: Image.Tile
-        horizontalAlignment: Image.AlignLeft
-        verticalAlignment: Image.AlignTop
-        smooth: false
+        visible: root.showsCutout
+        color: root.background === BackgroundModel.Black ? "black" : "white"
+
+        // Moves with the image, but its squares keep their size
+        Image {
+            anchors.fill: parent
+            visible: root.background === BackgroundModel.Checkerboard
+            source: "checkerboard.png"
+            fillMode: Image.Tile
+            horizontalAlignment: Image.AlignLeft
+            verticalAlignment: Image.AlignTop
+            smooth: false
+        }
     }
 
-    Item {
-        x: root.view.offsetX
-        y: root.view.offsetY
-        scale: root.view.scale
-        transformOrigin: Item.TopLeft
+    // Both images are loaded, so that one replaces the other in the same frame. The graphics card
+    // only gets the original when it is shown for the first time.
+    TiledPhoto {
+        tiles: root.originalTiles
+        visible: !root.showsCutout
+    }
 
-        Repeater {
-            model: root.tiles
-
-            Image {
-                required property var modelData
-
-                x: modelData.x
-                y: modelData.y
-                source: modelData.source
-                cache: false
-                mipmap: true
-                smooth: !root.view.showsPixels
-            }
-        }
+    TiledPhoto {
+        tiles: root.cutoutTiles
+        visible: root.showsCutout
     }
 
     DragHandler {
@@ -82,5 +83,31 @@ Item {
         anchors.fill: parent
         acceptedButtons: Qt.NoButton
         onWheel: wheel => root.view.scroll(wheel.pixelDelta, wheel.angleDelta, wheel.modifiers & Qt.ControlModifier, Qt.point(wheel.x, wheel.y))
+    }
+
+    component TiledPhoto: Item {
+        id: photo
+
+        required property list<var> tiles
+
+        x: root.view.offsetX
+        y: root.view.offsetY
+        scale: root.view.scale
+        transformOrigin: Item.TopLeft
+
+        Repeater {
+            model: photo.tiles
+
+            Image {
+                required property var modelData
+
+                x: modelData.x
+                y: modelData.y
+                source: modelData.source
+                cache: false
+                mipmap: true
+                smooth: !root.view.showsPixels
+            }
+        }
     }
 }

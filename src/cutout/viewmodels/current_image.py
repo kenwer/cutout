@@ -1,4 +1,4 @@
-"""The image of the current photo, made on a worker thread."""
+"""The original and the cutout of the current photo, made on a worker thread."""
 
 import logging
 from functools import partial
@@ -30,7 +30,10 @@ class CurrentImage(QObject):
         self.broken: PhotoImage | None = None
         # The size of the last image, also while there is none
         self.size = QSizeF()
-        self.tiles: list[dict[str, object]] = []
+        # The original is always there with an image, so that it can be shown without delay.
+        self.original_tiles: list[dict[str, object]] = []
+        # Empty while there is no cutout
+        self.cutout_tiles: list[dict[str, object]] = []
         self._workers = workers
         self._photo: Photo | None = None
         self._number = 0
@@ -42,7 +45,7 @@ class CurrentImage(QObject):
             self._photo = photo
             self.broken = None
         if self.shown and self.shown.photo is not photo:
-            self._show(None, TiledImage(self.size, [], []))
+            self._show(None, [])
         self._make_next()
 
     def _make_next(self) -> None:
@@ -52,28 +55,33 @@ class CurrentImage(QObject):
         self._busy = True
         self._workers.run(partial(_make, image), partial(self._on_made, image))
 
-    def _on_made(self, image: PhotoImage, tiled: TiledImage | None) -> None:
+    def _on_made(self, image: PhotoImage, made: list[TiledImage] | None) -> None:
         self._busy = False
         if image.photo is self._photo:
-            if tiled:
+            if made:
                 self.broken = None
-                self._show(image, tiled)
+                self.size = made[0].size
+                self._show(image, made)
             else:
                 self.broken = image
                 self.changed.emit()
         self._make_next()
 
-    def _show(self, image: PhotoImage | None, tiled: TiledImage) -> None:
-        self._number += 1
+    def _show(self, image: PhotoImage | None, made: list[TiledImage]) -> None:
         self.shown = image
-        self.size = tiled.size
-        self.tiles = self.provider.show({self._number: tiled})[self._number]
+        sources = self.provider.show(dict(enumerate(made, self._number)))
+        self._number += len(made)
+        self.original_tiles, self.cutout_tiles = [*sources.values(), [], []][:2]
         self.changed.emit()
 
 
-def _make(image: PhotoImage) -> TiledImage | None:
+def _make(image: PhotoImage) -> list[TiledImage] | None:
+    """Return the original, followed by the cutout if there is one."""
     try:
-        return tile_pixels(image.pixels(), *image.decoded.size)
+        size = image.decoded.size
+        original = tile_pixels(image.decoded.pixels, *size)
+        cutout = image.cutout()
+        return [original] if cutout is None else [original, tile_pixels(cutout, *size)]
     except Exception:
         logger.exception("Could not make the image of a photo")
         return None

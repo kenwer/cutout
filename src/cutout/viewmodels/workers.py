@@ -13,8 +13,8 @@ logger = logging.getLogger(__name__)
 # before the first photo is computed.
 _THREADS = 3
 
-# Never deleted, because the last reference could be the one of a worker thread. It would then delete
-# the QObject while the GUI thread delivers its last signal, and crash the app.
+# Never deleted, because the last reference could be the one of a worker thread. It would delete the
+# QObject while the GUI thread delivers its last signal, and crash the app.
 _stopped: set[Workers] = set()
 
 

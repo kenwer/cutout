@@ -75,7 +75,7 @@ def test_photos_are_cut_out_on_their_own(qtbot: QtBot, start: Open, tmp_path: Pa
 
     assert session.property("currentName") == "0.png"
     assert session.property("message") == Message.Loading
-    wait_for(qtbot, session, readyCount=5, message=Message.Nothing, showsCutout=True)
+    wait_for(qtbot, session, readyCount=5, message=Message.Nothing, hasCutout=True)
     assert session.property("photoSize") == QSizeF(30, 20)
     # More can be added later, and the current photo stays.
     session.open([save_photo(tmp_path / "later.png")])
@@ -86,21 +86,24 @@ def test_the_cutout_replaces_the_original(qtbot: QtBot, start: Open, tmp_path: P
     engine = PausedEngine()
     session = start(lambda: engine)
     session.open([save_photo(tmp_path / "a.png")])
-    wait_for(qtbot, session, message=Message.Computing, hasImage=True, showsCutout=False)
-    assert top_left_opacity(session) == 255
+    wait_for(qtbot, session, message=Message.Computing, hasImage=True, hasCutout=False)
+    assert top_left_opacity(session, "originalTiles") == 255
+    assert session.property("cutoutTiles") == []
 
     without_image: list[bool] = []
     session.imageChanged.connect(lambda: without_image.append(not session.property("hasImage")))
     engine.allow(1)
 
-    wait_for(qtbot, session, showsCutout=True)
-    assert top_left_opacity(session) == 0
+    wait_for(qtbot, session, hasCutout=True)
+    assert top_left_opacity(session, "cutoutTiles") == 0
+    # The original stays, so that it can be compared.
+    assert top_left_opacity(session, "originalTiles") == 255
     # There was no moment without an image.
     assert without_image == [False]
 
 
-def top_left_opacity(session: SessionViewModel) -> int:
-    source = session.property("tiles")[0]["source"]
+def top_left_opacity(session: SessionViewModel, tiles: str) -> int:
+    source = session.property(tiles)[0]["source"]
     id = source.removeprefix("image://photo/")
     size = QSizeF().toSize()
     return session.tile_provider.requestImage(id, size, size).pixelColor(0, 0).alpha()
@@ -110,7 +113,7 @@ def test_other_photos_do_not_reload_the_image(qtbot: QtBot, start: Open, tmp_pat
     engine = PausedEngine(allowed=1)
     session = start(lambda: engine)
     session.open([save_photo(tmp_path / f"{number}.png") for number in range(3)])
-    wait_for(qtbot, session, showsCutout=True)
+    wait_for(qtbot, session, hasCutout=True)
 
     with qtbot.assertNotEmitted(session.imageChanged):
         engine.allow(2)
@@ -136,7 +139,7 @@ def test_failures_are_counted_and_visited_in_turn(
     session.selectNextFailed()
     assert session.property("currentName") == "empty.png"
     assert session.property("currentError") == "No object was found"
-    wait_for(qtbot, session, message=Message.NoCutout, hasImage=True, showsCutout=False)
+    wait_for(qtbot, session, message=Message.NoCutout, hasImage=True, hasCutout=False)
     session.selectNextFailed()
     assert session.property("currentName") == "notes.jpg"
     assert session.property("message") == Message.Unreadable
@@ -157,7 +160,7 @@ def test_clearing_discards_running_work(qtbot: QtBot, start: Open, tmp_path: Pat
     assert (session.property("count"), session.property("hasImage")) == (0, False)
     session.open([save_photo(tmp_path / "c.png")])
     engine.allow(2)
-    wait_for(qtbot, session, count=1, readyCount=1, showsCutout=True, currentName="c.png")
+    wait_for(qtbot, session, count=1, readyCount=1, hasCutout=True, currentName="c.png")
 
 
 @pytest.mark.parametrize(
@@ -198,7 +201,7 @@ def test_waiting_photos_start_when_the_model_arrives(
     session.loadModel()
 
     assert session.property("modelProblem") == ""
-    wait_for(qtbot, session, readyCount=1, showsCutout=True)
+    wait_for(qtbot, session, readyCount=1, hasCutout=True)
 
 
 def test_an_image_that_cannot_be_made_is_reported(

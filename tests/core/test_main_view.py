@@ -9,10 +9,12 @@ from cutout.core.compressed_mask import CompressedMask
 from cutout.core.cutout_engine import EngineProblem
 from cutout.core.image_files import cutout_png, read_image, srgb_pixels
 from cutout.core.main_view import (
+    Background,
     Message,
     PhotoImage,
     best_image,
     cutout_pixels,
+    is_opaque,
     main_message,
 )
 from cutout.core.session import ComputeJob, DecodedPhoto, LoadJob, Photo
@@ -56,6 +58,18 @@ def test_the_cutout_is_only_shown_when_it_is_ready() -> None:
     assert cutout and cutout.mask is MASK
     failed = best_image(make_photo(mask=MASK, error="The file is gone"))
     assert failed and failed.mask is None
+
+
+def test_backgrounds_follow_each_other_in_a_circle() -> None:
+    background = Background.CHECKERBOARD
+    visited = [background := background.next() for _ in Background]
+    assert visited == [Background.WHITE, Background.BLACK, Background.CHECKERBOARD]
+
+
+def test_one_transparent_pixel_makes_an_image_not_opaque() -> None:
+    # The colors do not matter.
+    assert is_opaque(bytes([0, 0, 0, 255] * 5))
+    assert not is_opaque(bytes([255, 255, 255, 255] * 4 + [255, 255, 255, 254]))
 
 
 def test_images_are_the_same_if_nothing_has_to_be_made_again() -> None:

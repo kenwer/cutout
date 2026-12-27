@@ -11,6 +11,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fake_engine import FakeEngine, PausedEngine
 from PySide6.QtCore import (
@@ -19,18 +20,23 @@ from PySide6.QtCore import (
     QMimeData,
     QPoint,
     QPointF,
+    QRect,
     Qt,
     QUrl,
 )
 from PySide6.QtGui import (
+    QColor,
     QDragEnterEvent,
     QDropEvent,
     QImage,
     QInputDevice,
+    QKeyEvent,
     QNativeGestureEvent,
     QPointingDevice,
     QWheelEvent,
+    QWindow,
 )
+from PySide6.QtQml import QQmlProperty, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
@@ -201,13 +207,23 @@ def test_buttons_switch_between_fit_and_actual_size(large: Main) -> None:
 
 
 def click_button(main: Main, text: str) -> None:
+    QTest.mouseClick(main.window, Qt.MouseButton.LeftButton, NO_KEY, center_of(main, text))
+
+
+def center_of(main: Main, text: str) -> QPoint:
+    button = find_button(main, text)
+    return button.mapToScene(QPointF(button.width() / 2, button.height() / 2)).toPoint()
+
+
+def find_button(main: Main, text: str) -> QQuickItem:
     (button,) = (
         item
         for item in main.window.findChildren(QQuickItem)
-        if item.isVisible() and item.property("text") == text and item.inherits("QQuickButton")
+        if item.isVisible()
+        and item.property("text") == text
+        and item.inherits("QQuickAbstractButton")
     )
-    center = button.mapToScene(QPointF(button.width() / 2, button.height() / 2))
-    QTest.mouseClick(main.window, Qt.MouseButton.LeftButton, NO_KEY, center.toPoint())
+    return button
 
 
 def test_mouse_wheel_zooms_around_the_pointer(large: Main) -> None:
@@ -396,30 +412,343 @@ def test_view_stays_usable_and_keeps_its_place_when_the_cutout_arrives(
     assert before[0] == pytest.approx(100)
     engine.allow(1)
 
-    wait_for(qtbot, main, showsCutout=True)
+    wait_for(qtbot, main, hasCutout=True)
     assert (main.percent(), main.photo_point(POINTER)) == before
 
 
-def test_cutout_is_shown_on_a_checkerboard(
+BACKGROUNDS = {
+    "Checkered": {(255, 255, 255), (204, 204, 204)},
+    "White": {(255, 255, 255)},
+    "Black": {(0, 0, 0)},
+}
+RED = (255, 0, 0)
+
+
+def write_dot(path: Path) -> Path:
+    """Write a photo with one red pixel. The fake engine removes the others, which are blue."""
+    image = QImage(64, 64, QImage.Format.Format_RGB888)
+    image.fill("blue")
+    image.setPixelColor(40, 40, "red")
+    assert image.save(str(path))
+    return path
+
+
+@pytest.fixture
+def dots(qtbot: QtBot, open_window: OpenWindow, tmp_path: Path) -> Main:
+    """The window with the cutouts of two photos, at 100%."""
+    main = open_window(FakeEngine)
+    main.session.open(urls([write_dot(tmp_path / f"{number}.png") for number in range(2)]))
+    wait_for(qtbot, main, readyCount=2, hasCutout=True)
+    press(main, Qt.Key.Key_1)
+    return main
+
+
+def photo_colors(main: Main) -> dict[tuple[int, int], tuple[int, int, int]]:
+    """Return the color of each pixel of a photo of 64 x 64 pixels that is shown at 100%."""
+    shown = main.window.grabWindow()
+    left, top = (round(-value) for value in main.photo_point(QPointF(0, 0)))
+    return {(x, y): color(shown, left + x, top + y) for x in range(64) for y in range(64)}
+
+
+def chosen_background(main: Main) -> str:
+    (name,) = (name for name in BACKGROUNDS if find_button(main, name).property("checked"))
+    return name
+
+
+def background_of(main: Main) -> str:
+    """Return the chosen background, after checking that the photo is on it."""
+    name = chosen_background(main)
+    colors = photo_colors(main)
+    assert colors.pop((40, 40)) == RED
+    assert set(colors.values()) == BACKGROUNDS[name]
+    return name
+
+
+def shows_original(main: Main) -> bool:
+    colors = photo_colors(main)
+    assert colors.pop((40, 40)) == RED
+    return set(colors.values()) == {(0, 0, 255)}
+
+
+def test_background_is_chosen_with_buttons_and_a_key(qtbot: QtBot, dots: Main) -> None:
+    assert background_of(dots) == "Checkered"
+    with qtbot.assertNotEmitted(dots.session.imageChanged):
+        for name in ("Black", "White", "Checkered"):
+            click_button(dots, name)
+            assert background_of(dots) == name
+
+        visited: list[str] = []
+        for _ in range(3):
+            QTest.keyClick(dots.window, Qt.Key.Key_B)
+            visited.append(background_of(dots))
+    assert visited == ["White", "Black", "Checkered"]
+
+
+def test_view_and_background_stay_for_the_next_photo(
     qtbot: QtBot, open_window: OpenWindow, tmp_path: Path
 ) -> None:
     main = open_window(FakeEngine)
-    # The fake engine removes every pixel that is black like the first one.
-    image = QImage(64, 64, QImage.Format.Format_RGB888)
-    image.fill(0)
-    image.setPixelColor(40, 40, "red")
-    path = tmp_path / "dot.png"
-    assert image.save(str(path))
-    main.session.open(urls([path]))
-    wait_for(qtbot, main, showsCutout=True)
+    paths = [write_photo(tmp_path / f"{number}.png", 3000, 2000) for number in range(2)]
+    main.session.open(urls([*paths, write_photo(tmp_path / "2.png", 2000, 3000)]))
+    wait_for(qtbot, main, hasCutout=True)
+    click_button(main, "Black")
+    press(main, Qt.Key.Key_1)
+    scroll(main, QPoint(), QPoint(0, 120))
+    scroll(main, QPoint(-30, 20), QPoint(-60, 40))
+    before = main.percent(), main.photo_point(POINTER)
+    assert before[0] == pytest.approx(125)
+
+    QTest.keyClick(main.window, Qt.Key.Key_Down)
+    wait_for(qtbot, main, currentName="1.png", hasCutout=True)
+    assert (main.percent(), main.photo_point(POINTER)) == before
+
+    QTest.keyClick(main.window, Qt.Key.Key_Down)
+    wait_for(qtbot, main, currentName="2.png", hasCutout=True)
+    fitted = main.percent()
+    assert fitted < 100
+    press(main, Qt.Key.Key_0)
+    assert main.percent() == fitted
+    assert chosen_background(main) == "Black"
+
+
+def focus(main: Main, name: str) -> None:
+    (item,) = (
+        item
+        for item in visible_items(main)
+        if name in (item.property("text"), item.property("name"))
+        and item.inherits("QQuickAbstractButton")
+    )
+    item.forceActiveFocus()
+    assert item.hasActiveFocus()
+
+
+@pytest.mark.parametrize("focused", ["", "Open", "0.png", "White", "Show original"])
+def test_original_is_shown_while_the_key_is_held(dots: Main, focused: str) -> None:
+    if focused:
+        focus(dots, focused)
+    assert not shows_original(dots)
+
+    QTest.keyPress(dots.window, Qt.Key.Key_O)
+    assert shows_original(dots)
+    # A held key sends more events, on some systems also releases.
+    for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease, QEvent.Type.KeyPress):
+        repeated = QKeyEvent(kind, Qt.Key.Key_O, NO_KEY, "o", True)
+        QCoreApplication.sendEvent(dots.window, repeated)
+        assert shows_original(dots)
+
+    QTest.keyRelease(dots.window, Qt.Key.Key_O)
+    assert not shows_original(dots)
+
+
+def test_original_is_shown_while_the_button_is_held(dots: Main) -> None:
+    center = center_of(dots, "Show original")
+
+    QTest.mousePress(dots.window, Qt.MouseButton.LeftButton, NO_KEY, center)
+    assert shows_original(dots)
+    QTest.mouseRelease(dots.window, Qt.MouseButton.LeftButton, NO_KEY, center)
+    assert not shows_original(dots)
+
+    focus(dots, "Show original")
+    QTest.keyPress(dots.window, Qt.Key.Key_Space)
+    assert shows_original(dots)
+    # Moving the focus on also ends it, as the button does not get the release.
+    focus(dots, "Fit")
+    assert not shows_original(dots)
+    QTest.keyRelease(dots.window, Qt.Key.Key_Space)
+    assert not shows_original(dots)
+
+
+def hold(main: Main, how: str) -> None:
+    if how == "key":
+        QTest.keyPress(main.window, Qt.Key.Key_O)
+    else:
+        center = center_of(main, "Show original")
+        QTest.mousePress(main.window, Qt.MouseButton.LeftButton, NO_KEY, center)
+    assert shows_original(main)
+
+
+def release(main: Main, how: str) -> None:
+    if how == "key":
+        QTest.keyRelease(main.window, Qt.Key.Key_O)
+    else:
+        center = center_of(main, "Show original")
+        QTest.mouseRelease(main.window, Qt.MouseButton.LeftButton, NO_KEY, center)
+
+
+@pytest.mark.parametrize("how", ["key", "button"])
+def test_original_disappears_when_the_window_loses_the_focus(
+    qtbot: QtBot, dots: Main, how: str
+) -> None:
+    dots.window.requestActivate()
+    qtbot.waitUntil(dots.window.isActive)
+    hold(dots, how)
+
+    other = QWindow()
+    other.show()
+    other.requestActivate()
+    qtbot.waitUntil(lambda: not dots.window.isActive())
+    assert not shows_original(dots)
+
+    # The release went to the other window.
+    other.close()
+    dots.window.requestActivate()
+    qtbot.waitUntil(dots.window.isActive)
+    assert not shows_original(dots)
+    release(dots, how)
+    hold(dots, how)
+    release(dots, how)
+    assert not shows_original(dots)
+
+
+@pytest.mark.parametrize("how", ["key", "button"])
+def test_keys_belong_to_an_open_dialog(qtbot: QtBot, dots: Main, how: str) -> None:
+    hold(dots, how)
+    focus(dots, "Clear list")
+    QTest.keyClick(dots.window, Qt.Key.Key_Space)
+    qtbot.waitUntil(lambda: "Clear the list?" in visible_texts(dots))
+    assert not root_shows_original(dots)
+
+    release(dots, how)
+    QTest.keyClick(dots.window, Qt.Key.Key_B)
+    QTest.keyPress(dots.window, Qt.Key.Key_O)
+    assert not root_shows_original(dots)
+    QTest.keyClick(dots.window, Qt.Key.Key_Escape)
+    qtbot.waitUntil(lambda: "Clear the list?" not in visible_texts(dots))
+    assert background_of(dots) == "Checkered"
+    assert not shows_original(dots)
+
+
+def root_shows_original(main: Main) -> bool:
+    """Tell it without the pixels, which are dimmed while a dialog is open."""
+    return main.window.property("showsOriginal")
+
+
+@pytest.mark.parametrize("how", ["key", "button"])
+def test_original_of_the_next_photo_is_shown_while_holding(
+    qtbot: QtBot, dots: Main, how: str
+) -> None:
+    hold(dots, how)
+    QTest.keyClick(dots.window, Qt.Key.Key_Down)
+    wait_for(qtbot, dots, currentName="1.png", hasCutout=True)
+    assert shows_original(dots)
+
+    release(dots, how)
+    assert not shows_original(dots)
+
+
+def test_holding_does_nothing_until_there_is_a_cutout(
+    qtbot: QtBot, open_window: OpenWindow, tmp_path: Path
+) -> None:
+    engine = PausedEngine()
+    main = open_window(lambda: engine)
+    main.session.open(urls([write_dot(tmp_path / "0.png")]))
+    wait_for(qtbot, main, message=Message.Computing, hasImage=True)
     press(main, Qt.Key.Key_1)
 
-    shown = main.window.grabWindow()
+    hold(main, "key")
+    release(main, "key")
+    assert shows_original(main)
+    # The cutout does not appear while the original is wanted.
+    hold(main, "key")
+    engine.allow(1)
+    wait_for(qtbot, main, hasCutout=True)
+    assert shows_original(main)
+    release(main, "key")
+    assert not shows_original(main)
 
-    left, top = (round(-value) for value in main.photo_point(QPointF(0, 0)))
-    colors = {color(shown, left + x, top + y) for x in range(64) for y in range(64)}
-    assert colors == {(255, 255, 255), (204, 204, 204), (255, 0, 0)}
-    assert color(shown, left + 40, top + 40) == (255, 0, 0)
+
+def test_original_is_in_the_same_place(
+    qtbot: QtBot, open_window: OpenWindow, tmp_path: Path
+) -> None:
+    main = open_window(FakeEngine)
+    # Only the first pixel is removed, so both images look the same everywhere else.
+    main.session.open(urls([write_photo(tmp_path / "large.png", 5000, 3000)]))
+    wait_for(qtbot, main, hasCutout=True)
+    press(main, Qt.Key.Key_1)
+    scroll(main, QPoint(), QPoint(0, 60))
+    scroll(main, QPoint(-31, 17), QPoint(-62, 34))
+    area = main.view.property("viewport").toAlignedRect()
+    area = QRect(area.topLeft() * area_ratio(main), area.size() * area_ratio(main))
+    cutout = main.window.grabWindow().copy(area)
+
+    QTest.keyPress(main.window, Qt.Key.Key_O)
+
+    assert root_shows_original(main)
+    assert main.window.grabWindow().copy(area) == cutout
+
+
+def area_ratio(main: Main) -> float:
+    return main.window.effectiveDevicePixelRatio()
+
+
+def test_shortcuts_are_shown(dots: Main) -> None:
+    assert tooltip(dots, "Show original") == "Show original (hold O)"
+    assert {tooltip(dots, name) for name in BACKGROUNDS} == {"Next background (B)"}
+
+
+def tooltip(main: Main, text: str) -> object:
+    button = find_button(main, text)
+    context = qmlContext(button)
+    assert context
+    return QQmlProperty(button, "ToolTip.text", context).read()
+
+
+class SoftEngine:
+    """Makes the left half of a photo half transparent and removes the right half."""
+
+    def find_object(self, pixels: bytes, size: tuple[int, int]) -> bytes:
+        width, height = size
+        row = np.zeros(width, np.uint16)
+        row[: width // 2] = 128 * 257
+        return np.tile(row, height).tobytes()
+
+
+@pytest.mark.parametrize("steps", [-3, -1, 0, 2, 5])
+def test_soft_edges_have_no_fringe(
+    qtbot: QtBot, open_window: OpenWindow, tmp_path: Path, steps: int
+) -> None:
+    """The removed green must not appear at any zoom, and the red has its calculated color."""
+    main = open_window(SoftEngine)
+    image = QImage(400, 400, QImage.Format.Format_RGB888)
+    image.fill(QColor(0, 255, 0))
+    for y in range(400):
+        for x in range(200):
+            image.setPixelColor(x, y, QColor(200, 0, 0))
+    path = tmp_path / "soft.png"
+    assert image.save(str(path))
+    main.session.open(urls([path]))
+    wait_for(qtbot, main, hasCutout=True)
+    press(main, Qt.Key.Key_1)
+    scroll(main, QPoint(), QPoint(0, 120 * steps))
+    ratio = main.window.effectiveDevicePixelRatio()
+    scale = main.view.property("scale")
+    viewport = main.view.property("viewport")
+    edge = viewport.x() + main.view.property("offsetX") + 200 * scale
+    middle = viewport.y() + main.view.property("offsetY") + 200 * scale
+
+    def row() -> np.ndarray:
+        """Return the colors from 20 pixels before the edge of the object to 20 behind it."""
+        shown = main.window.grabWindow()
+        start = round(edge * ratio) - 20
+        colors = [color(shown, start + x, round(middle * ratio)) for x in range(40)]
+        return np.array(colors, int)
+
+    click_button(main, "White")
+    on_white = row()
+    click_button(main, "Black")
+    on_black = row()
+
+    # 128 of 255 is the opacity: 200 * 128 / 255 = 100, and white shines through with 127.
+    assert on_white[0] == pytest.approx([227, 127, 127], abs=1)
+    assert on_black[0] == pytest.approx([100, 0, 0], abs=1)
+    assert on_white[-1].tolist() == [255, 255, 255]
+    assert on_black[-1].tolist() == [0, 0, 0]
+    # Between them is a mixture of the two and nothing else, so neither green nor a dark line.
+    assert (on_black[:, 1:] == 0).all()
+    opacity = on_black[:, 0] / 200
+    expected = np.outer(opacity, [200, 0, 0]) + np.outer(1 - opacity, [255, 255, 255])
+    assert on_white == pytest.approx(expected, abs=3)
+    assert (np.diff(on_black[:, 0]) <= 0).all()
 
 
 def test_failures_are_counted_and_a_click_goes_to_the_next(
@@ -523,7 +852,7 @@ elif stage == "computing":
     app.load_model = FakeEngine
 else:
     app.load_model = FakeEngine
-    ready = lambda session: session.property("showsCutout")
+    ready = lambda session: session.property("hasCutout")
 
 class Session(SessionViewModel):
     def loadModel(self):

@@ -6,6 +6,7 @@
 
 - Open photos with a dialog or by dropping them on the window, zoom and pan them, and show them at 100%
 - Cutouts of all photos are computed in the background, and a list shows the status of each photo
+- Inspect a cutout on a checkerboard, white or black, and hold a button or the key O to compare it with the original
 - [Dev] Project scaffold with an empty main window
 - [Dev] Standalone app build with Nuitka, tested on macOS
 - [Dev] `--self-test` option that checks the image libraries, `onnxruntime` and zstd in the packaged app

@@ -171,14 +171,17 @@ class SessionViewModel(QObject):
     def _get_has_image(self) -> bool:
         return self._image.shown is not None
 
-    def _get_shows_cutout(self) -> bool:
+    def _get_has_cutout(self) -> bool:
         return self._image.shown is not None and self._image.shown.mask is not None
 
     def _get_size(self) -> QSizeF:
         return self._image.size
 
-    def _get_tiles(self) -> list[dict[str, object]]:
-        return self._image.tiles
+    def _get_original_tiles(self) -> list[dict[str, object]]:
+        return self._image.original_tiles
+
+    def _get_cutout_tiles(self) -> list[dict[str, object]]:
+        return self._image.cutout_tiles
 
     def _get_file_patterns(self) -> str:
         # Some Linux dialogs are case sensitive, and cameras write names like DSC01234.HIF.
@@ -199,11 +202,13 @@ class SessionViewModel(QObject):
     # How many of the last opened addresses are not files on this computer
     refusedCount = Property(int, _get_refused_count, notify=changed)
     hasImage = Property(bool, _get_has_image, notify=imageChanged)
-    showsCutout = Property(bool, _get_shows_cutout, notify=imageChanged)
+    # Whether the image has a cutout that can be shown
+    hasCutout = Property(bool, _get_has_cutout, notify=imageChanged)
     # The size of the last photo that was shown, also while the next one is loading, so that the
     # view can stay the same for a photo of equal size.
     photoSize = Property(QSizeF, _get_size, notify=imageChanged)
     # The x, y and source of each Image. They are one property, because QML would otherwise combine
     # the positions of one photo with the sources of another while it updates.
-    tiles = Property(list, _get_tiles, notify=imageChanged)
+    originalTiles = Property(list, _get_original_tiles, notify=imageChanged)
+    cutoutTiles = Property(list, _get_cutout_tiles, notify=imageChanged)
     filePatterns = Property(str, _get_file_patterns, constant=True)

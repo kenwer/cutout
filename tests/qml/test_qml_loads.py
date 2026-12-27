@@ -13,7 +13,7 @@ from PySide6.QtQml import QQmlComponent, QQmlEngine
 from pytestqt.qtbot import QtBot
 
 from cutout.app import QML_DIR
-from cutout.viewmodels import SessionViewModel, ViewTransformModel
+from cutout.viewmodels import BackgroundModel, SessionViewModel, ViewTransformModel
 
 QML_FILES = sorted(QML_DIR.rglob("*.qml"))
 
@@ -21,9 +21,16 @@ SESSION = SessionViewModel(FakeEngine)
 # Values for files whose root object has required properties, by file name.
 INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
     "ActionButton.qml": {"shortcutText": "Ctrl+A"},
+    "BackgroundButton.qml": {"model": BackgroundModel(), "choice": 0, "shortcutText": "B"},
     "ClearDialog.qml": {"count": 3, "width": 400},
     "Main.qml": {"session": SESSION},
-    "PhotoCanvas.qml": {"view": ViewTransformModel(), "tiles": [], "checkered": True},
+    "PhotoCanvas.qml": {
+        "view": ViewTransformModel(),
+        "originalTiles": [],
+        "cutoutTiles": [],
+        "background": 0,
+        "showsOriginal": False,
+    },
     "PhotoMessage.qml": {"session": SESSION},
     "PhotoRow.qml": {"name": "beetle.jpg", "photoState": 0},
 }
