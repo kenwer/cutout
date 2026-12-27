@@ -3,11 +3,28 @@
 import hashlib
 import os
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 MODEL_NAME = "BiRefNet-V2-DIS5K.onnx"
-# The version in ADR 0002
-MODEL_SHA256 = "7d0e39e5daf93491f0266424908e6abd9ae1871bca5780459d347e2bea69576a"
+MODEL_PAGE = "https://huggingface.co/ZhengPeng7/BiRefNet-V2-DIS5K"
+
+
+@dataclass(frozen=True)
+class ModelVersion:
+    """One exact version of the model file, and where it can be downloaded."""
+
+    url: str
+    size: int
+    sha256: str
+
+
+# See ADR 0002
+MODEL = ModelVersion(
+    f"{MODEL_PAGE}/resolve/aac41a2f9b42a1a43b6b386f938c8dfbad41e91f/onnx/model.onnx",
+    1_251_744_247,
+    "7d0e39e5daf93491f0266424908e6abd9ae1871bca5780459d347e2bea69576a",
+)
 
 
 class ModelError(Exception):
@@ -43,7 +60,7 @@ def find_model(folder: Path | None = None) -> Path:
     return path
 
 
-def check_model(path: Path, sha256: str = MODEL_SHA256) -> None:
+def check_model(path: Path, sha256: str = MODEL.sha256) -> None:
     """Raise a ModelError if a file is not the model."""
     try:
         with path.open("rb") as file:

@@ -115,3 +115,17 @@ def test_a_cache_that_was_cut_off_is_deleted_before_loading(
 
     assert existing == [set(), set(), {"converted", "complete"}]
     assert (tmp_path / "other").exists()
+
+
+def test_only_the_first_loading_with_coreml_needs_disk_space(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setattr(birefnet, "default_processor", lambda: Processor.CPU)
+    assert birefnet.space_to_load() == 0
+    monkeypatch.setattr(birefnet, "default_processor", lambda: Processor.COREML_GPU)
+    assert birefnet.space_to_load() > 3_600_000_000
+    cache = birefnet._coreml_cache()
+    cache.mkdir(parents=True)
+    (cache / "complete").touch()
+    assert birefnet.space_to_load() == 0

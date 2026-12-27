@@ -5,7 +5,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
-from cutout.core.model_file import ModelError, ModelMissingError
+from cutout.core.model_file import ModelDamagedError, ModelError, ModelMissingError
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +34,8 @@ class EngineProblem:
     reason: str
     # There is no model file yet, as opposed to one that does not work
     missing: bool = False
+    # Another copy of the model file would solve the problem
+    needs_file: bool = False
 
 
 def try_load(load: Callable[[], CutoutEngine]) -> CutoutEngine | EngineProblem:
@@ -41,7 +43,8 @@ def try_load(load: Callable[[], CutoutEngine]) -> CutoutEngine | EngineProblem:
     try:
         return load()
     except ModelError as error:
-        return EngineProblem(str(error), isinstance(error, ModelMissingError))
+        missing = isinstance(error, ModelMissingError)
+        return EngineProblem(str(error), missing, missing or isinstance(error, ModelDamagedError))
     except Exception as error:
         logger.exception("Could not load the cutout model")
         detail = next(iter(str(error).splitlines()), "") or type(error).__name__

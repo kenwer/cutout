@@ -9,7 +9,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from cutout.core.image_files import scale_mask, scale_pixels
-from cutout.core.model_file import MODEL_SHA256, find_model
+from cutout.core.model_file import MODEL, find_model
 from cutout.core.onnx_session import Processor, default_processor, load_session
 
 MODEL_SIZE = (1024, 1024)
@@ -20,6 +20,8 @@ _DEVIATION = np.array([0.229, 0.224, 0.225], np.float32)
 _MIN_OPACITY = 1 / 256
 # A file that tells that the cache of CoreML is not cut off
 _COMPLETE = "complete"
+# What CoreML (2.4 GB) and macOS itself (1.2 GB) store when they convert the model
+_CONVERTED_SIZE = 3_650_000_000
 
 
 class BiRefNet:
@@ -47,9 +49,7 @@ def load_birefnet(processor: Processor | None = None, folder: Path | None = None
     This takes several seconds. Raises a ModelError if there is no intact model file.
     """
     model = find_model(folder)
-    # The converted model needs 2.4 GB, but can be made again at any time. The name of the folder
-    # changes with the model, because CoreML would not notice another one.
-    cache = Path.home() / "Library" / "Caches" / "cutout" / "coreml" / MODEL_SHA256[:16]
+    cache = _coreml_cache()
     processor = processor or default_processor()
     if processor is not Processor.COREML_GPU:
         return BiRefNet(model, processor, cache)
@@ -57,6 +57,21 @@ def load_birefnet(processor: Processor | None = None, folder: Path | None = None
     engine = BiRefNet(model, processor, cache)
     (cache / _COMPLETE).touch()
     return engine
+
+
+def space_to_load() -> int:
+    """Return how many bytes of disk space the first loading needs, in addition to the model."""
+    if default_processor() is not Processor.COREML_GPU or (_coreml_cache() / _COMPLETE).exists():
+        return 0
+    return _CONVERTED_SIZE
+
+
+def _coreml_cache() -> Path:
+    """Return the folder for the converted model, which can be made again at any time.
+
+    Its name changes with the model, because CoreML would not notice another one.
+    """
+    return Path.home() / "Library" / "Caches" / "cutout" / "coreml" / MODEL.sha256[:16]
 
 
 def remove_incomplete_cache(cache: Path) -> None:

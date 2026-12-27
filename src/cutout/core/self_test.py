@@ -7,6 +7,7 @@ installed on the system. Neither shows up when running from source.
 """
 
 import ctypes
+import ssl
 import sys
 import tempfile
 from array import array
@@ -17,6 +18,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from cutout.core.image_files import color_profile, cutout_png, dpi, read_image
+from cutout.core.model_download import tls_context
+from cutout.core.model_licenses import license_text
 from cutout.core.onnx_session import Processor, default_processor, load_session
 
 DATA_DIR = Path(__file__).parent / "self_test_data"
@@ -123,6 +126,18 @@ def check_zstd() -> list[str]:
     return []
 
 
+def check_model_download() -> list[str]:
+    """Return what is missing to offer and download the cutout model. Opens no connection."""
+    problems: list[str] = []
+    # Certificates in a folder are only read when they are needed.
+    has_folder = ssl.get_default_verify_paths().capath is not None
+    if not tls_context().cert_store_stats()["x509_ca"] and not has_folder:
+        problems.append("TLS: no certificates to check a server with")
+    if "DINOv3 License" not in license_text():
+        problems.append("The license of the cutout model is missing")
+    return problems
+
+
 def check_libraries() -> list[str]:
     """Return which native libraries are missing or were not loaded from inside the app."""
     # Nuitka defines __compiled__ in every module it compiles.
@@ -164,6 +179,7 @@ def run() -> int:
                 for problem in check_model(processor, Path(folder))
             ),
             *check_zstd(),
+            *check_model_download(),
             *check_libraries(),
         ]
     print("\n".join(problems) or "Self-test passed")

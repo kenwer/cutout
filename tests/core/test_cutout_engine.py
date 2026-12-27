@@ -4,7 +4,7 @@ import pytest
 from fake_engine import FakeEngine
 
 from cutout.core.cutout_engine import CutoutEngine, EngineProblem, try_load
-from cutout.core.model_file import ModelDamagedError, ModelMissingError
+from cutout.core.model_file import ModelDamagedError, ModelError, ModelMissingError
 
 SIZE = (4, 3)
 
@@ -34,8 +34,12 @@ def failing(error: Exception) -> Callable[[], CutoutEngine]:
 @pytest.mark.parametrize(
     ("error", "problem"),
     [
-        (ModelMissingError("It is missing"), EngineProblem("It is missing", missing=True)),
-        (ModelDamagedError("It is damaged"), EngineProblem("It is damaged")),
+        (
+            ModelMissingError("It is missing"),
+            EngineProblem("It is missing", missing=True, needs_file=True),
+        ),
+        (ModelDamagedError("It is damaged"), EngineProblem("It is damaged", needs_file=True)),
+        (ModelError("Permission denied"), EngineProblem("Permission denied")),
         (
             RuntimeError("Compiling failed\nmore details"),
             EngineProblem("The cutout model could not be loaded: Compiling failed"),
