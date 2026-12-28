@@ -274,6 +274,7 @@ def test_windows(setup: Path, pictures: Path) -> None:
         path.write_text("a file of the user")
     uninstall()
     expect(not model.exists(), "the model is gone")
+    print(*data.rglob("*"), sep="\n")
     expect([*data.iterdir()] == [note], "another file next to it is unchanged")
     expect([*folder.iterdir()] == [own], "another file in the folder of the app too")
     expect(not start_menu.exists() and not listed(), "the menu and the list have no entry left")
