@@ -4,6 +4,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
+from threading import Event
 
 import pytest
 from fake_engine import PausedEngine
@@ -25,6 +26,7 @@ from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
 
+from cutout.core.exporter import ExportResult, WriteJob
 from cutout.viewmodels import ExportViewModel, SessionViewModel
 
 Key = Qt.Key
@@ -100,6 +102,10 @@ def export(qtbot: QtBot, tmp_path: Path) -> Iterator[Export]:
     export.close()
 
 
+def progress_bars(window: QQuickWindow) -> list[QQuickItem]:
+    return [item for item in visible_items(window) if item.inherits("QQuickProgressBar")]
+
+
 def focused_text(window: QQuickWindow) -> str:
     item = window.activeFocusItem()
     return item.property("text") if item else ""
@@ -110,7 +116,10 @@ def test_export_shows_progress_and_a_summary(export: Export) -> None:
 
     export.wait("Exporting: 1 of 3 done")
     assert "Clear list" not in available_actions(export.window)
-    assert not find_button(export.window, "Export").isEnabled()
+    assert find_button(export.window, "Cancel export").isEnabled()
+    assert "Export" not in visible_texts(export.window)
+    (bar,) = progress_bars(export.window)
+    assert bar.property("position") == pytest.approx(1 / 3)
     # I can keep inspecting.
     export.press(Key.Key_Down)
     assert export.session.property("currentIndex") == 1
@@ -131,6 +140,8 @@ def test_export_shows_progress_and_a_summary(export: Export) -> None:
     export.press(Key.Key_Return)
     export.wait("Export finished", visible=False)
     assert "Clear list" in available_actions(export.window)
+    assert find_button(export.window, "Export").isEnabled()
+    assert not progress_bars(export.window)
 
 
 @pytest.mark.parametrize(("full", "size"), [(False, (20, 19)), (True, (60, 50))])
@@ -317,6 +328,49 @@ def test_an_export_can_be_canceled_during_a_computation(export: Export) -> None:
     assert export.names() == ["a_cutout.png"]
 
 
+def test_the_export_button_cancels_but_its_shortcut_does_not(export: Export) -> None:
+    export.engine.allow(1)
+    export.start()
+    export.wait("Exporting: 2 of 3 done")
+
+    QTest.keyClick(export.window, Key.Key_E, Qt.KeyboardModifier.ControlModifier)
+    assert export.exporter.property("active")
+    assert not export.exporter.property("canceling")
+    assert "Export all cutouts as PNG" not in visible_texts(export.window)
+
+    place = right_end(find_button(export.window, "Cancel export"))
+    export.tab_to("Cancel export")
+    export.press(Key.Key_Space)
+    export.wait("Export canceled")
+    export.press(Key.Key_Return)
+    export.wait("Export canceled", visible=False)
+    assert right_end(find_button(export.window, "Export")) == place
+
+
+def test_the_button_says_that_a_file_is_still_being_made(
+    export: Export, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, go_on = WriteJob.run, Event()
+
+    def run_later(job: WriteJob) -> ExportResult:
+        go_on.wait(10)
+        return run(job)
+
+    monkeypatch.setattr(WriteJob, "run", run_later)
+    export.engine.allow(1)
+    export.start()
+    export.wait("Cancel export")
+    export.wait("Exporting: 1 of 3 done")
+
+    click_button(export.window, "Cancel export")
+
+    export.wait("Canceling")
+    assert not find_button(export.window, "Canceling").isEnabled()
+    go_on.set()
+    export.wait("Export canceled")
+    assert "Canceling" not in visible_texts(export.window)
+
+
 def test_closing_asks_during_an_export(export: Export) -> None:
     export.start()
     export.wait("Exporting: 1 of 3 done")
@@ -382,7 +436,8 @@ def test_long_lists_of_failures_scroll_in_a_small_window(export: Export, tmp_pat
     export.start()
     export.wait("Exporting: 101 of 103 done")
     # The status line has room for all of it.
-    assert right_end(find_button(export.window, "Cancel export")) <= export.window.minimumWidth()
+    (bar,) = progress_bars(export.window)
+    assert right_end(bar) <= export.window.minimumWidth()
     export.engine.allow(2)
     export.wait("Export finished")
     export.wait("! 101 failed")

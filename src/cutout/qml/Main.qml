@@ -264,6 +264,7 @@ ApplicationWindow {
                 fit: fitAction
                 actualSize: actualSizeAction
                 exportAll: exportFlow.action
+                cancelExport: exportFlow.cancelAction
                 backgroundKey: app.shortcutText(backgroundShortcut.sequence)
                 showsOriginal: root.showsOriginal
                 blocked: root.dialogIsOpen

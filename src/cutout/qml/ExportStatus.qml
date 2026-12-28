@@ -25,9 +25,12 @@ RowLayout {
         text: root.text
     }
 
-    Button {
-        text: qsTr("Cancel export")
-        enabled: !root.exporter.canceling
-        onClicked: root.exporter.cancel()
+    ProgressBar {
+        Layout.fillWidth: true
+        Layout.minimumWidth: 40
+        Layout.preferredWidth: 100
+        Layout.maximumWidth: 100
+        value: root.exporter.doneCount / Math.max(1, root.exporter.totalCount)
+        Accessible.name: root.text
     }
 }

@@ -30,6 +30,7 @@
 
 - One toolbar with the commands that are used all the time, and more space for the photo. "Open photos", "Clear list" and "About" are in the menu bar
 - The name of the current photo is in the status line, and the list of photos can be made wider
+- While an export runs, the export button is red and cancels it, and the status line shows a progress bar
 - The selected photo has the highlight color of the system, and the area around the photo is a neutral gray
 - The smallest window is now 640 x 400
 - Buttons, dialogs and colors look native on macOS, Windows and Linux

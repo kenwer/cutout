@@ -14,6 +14,7 @@ ToolBar {
     required property Action fit
     required property Action actualSize
     required property Action exportAll
+    required property Action cancelExport
     // The key for the next background
     required property string backgroundKey
     required property bool showsOriginal
@@ -21,6 +22,8 @@ ToolBar {
     required property bool blocked
     // Gets the keys before the choice of the background does, which would search its texts for a letter
     required property Item keyTarget
+
+    readonly property bool hasMacStyle: appModel.controlStyle === "macOS"
 
     signal originalHeld
     signal originalReleased
@@ -30,7 +33,7 @@ ToolBar {
         anchors.leftMargin: 8
         anchors.rightMargin: 8
         // The buttons of the macOS style have space around them.
-        spacing: root.appModel.controlStyle === "macOS" ? 0 : 8
+        spacing: root.hasMacStyle ? 0 : 8
 
         ActionButton {
             action: root.openFolder
@@ -84,11 +87,17 @@ ToolBar {
             Layout.fillWidth: true
         }
 
+        // One button for both, so that it keeps the focus of the keyboard
         ActionButton {
-            action: root.exportAll
-            // The macOS style can draw it blue although it is disabled.
-            highlighted: enabled
-            shortcutText: root.appModel.shortcutText(root.exportAll.shortcut)
+            readonly property ExportViewModel exporter: root.session.exporter
+
+            action: exporter.active ? root.cancelExport : root.exportAll
+            text: exporter.canceling ? qsTr("Canceling") : action.text
+            // On macOS, a blue button is the one that the return key presses.
+            highlighted: !root.hasMacStyle && enabled && !exporter.active
+            stops: exporter.active
+            hasSpaceAround: root.hasMacStyle
+            shortcutText: exporter.active ? "" : root.appModel.shortcutText(root.exportAll.shortcut)
         }
     }
 }

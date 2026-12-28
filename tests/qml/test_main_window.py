@@ -20,6 +20,7 @@ from main_window import (
     MenuBar,
     background_box,
     choose_background,
+    exporter_of,
     open_backgrounds,
     open_dialogs,
 )
@@ -53,6 +54,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtQml import QQmlExpression, QQmlProperty, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickWindow
+from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
 
@@ -910,20 +912,12 @@ def test_controls_fit_in_the_smallest_window(
     wait_for(qtbot, main, readyCount=1, failedCount=1, hasCutout=True)
     main.window.grabWindow()
 
-    names = ["Open folder", "Show original", "Fit", "100%", "Export"]
-    buttons = [find_button(main, name) for name in names]
-    controls = [buttons[0], background_box(main.window), *buttons[1:]]
-    (bar,) = (item for item in visible_items(main) if item.inherits("QQuickToolBar"))
-    places = [rectangle(item) for item in controls]
-    assert places[0].left() >= 0
-    assert places[-1].right() <= size.width()
-    assert all(left.right() <= right.left() for left, right in pairwise(places))
-    assert all(rectangle(bar).contains(place) for place in places)
-    for button in buttons:
-        text = button.property("implicitContentWidth")
-        assert button.property("availableWidth") >= text
+    buttons = buttons_that_fit(main, "Open folder", "Show original", "Fit", "100%", "Export")
     assert rectangle(find_button(main, "1 failed")).bottom() <= size.height()
-    assert [button.property("highlighted") for button in buttons] == [False] * 4 + [True]
+    assert [button.property("highlighted") for button in buttons] == [
+        *[False] * 4,
+        QQuickStyle.name() != "macOS",
+    ]
 
     # The menu bar is only in the window because there is no display, except on Windows and Linux.
     height = main.view.property("viewport").height()
@@ -938,6 +932,50 @@ def test_controls_fit_in_the_smallest_window(
     main.session.clear()
     assert not buttons[-1].isEnabled()
     assert not buttons[-1].property("highlighted")
+
+
+def test_controls_fit_in_the_smallest_window_during_an_export(
+    qtbot: QtBot, open_window: OpenWindow, tmp_path: Path
+) -> None:
+    engine = PausedEngine()
+    main = open_window(lambda: engine)
+    main.window.resize(main.window.minimumSize())
+    main.session.open(urls([write_photo(tmp_path / "0.png", 90, 60)]))
+    wait_for(qtbot, main, hasImage=True)
+    exporter = exporter_of(main.session)
+    exporter.chooseFolder(QUrl.fromLocalFile(tmp_path))
+    exporter.start(True)
+    qtbot.waitUntil(lambda: "Exporting: 0 of 1 done" in visible_texts(main))
+    main.window.grabWindow()
+
+    texts = ["Open folder", "Show original", "Fit", "100%", "Cancel export"]
+    buttons = buttons_that_fit(main, *texts)
+    assert not any(button.property("highlighted") for button in buttons)
+    # At the end of the button, where it has no text
+    place = rectangle(buttons[-1])
+    ratio = main.window.effectiveDevicePixelRatio()
+    pixel = (QPointF(place.right() - 12, place.center().y()) * ratio).toPoint()
+    assert main.window.grabWindow().pixelColor(pixel).name() == "#d32f2f"
+    (bar,) = (item for item in visible_items(main) if item.inherits("QQuickProgressBar"))
+    assert rectangle(bar).right() <= main.window.width()
+    assert rectangle(bar).bottom() <= main.window.height()
+    engine.allow(1)
+
+
+def buttons_that_fit(main: Main, *texts: str) -> list[QQuickItem]:
+    """Return the buttons of the toolbar, and check that nothing in it is cut or overlaps."""
+    buttons = [find_button(main, text) for text in texts]
+    controls = [buttons[0], background_box(main.window), *buttons[1:]]
+    (bar,) = (item for item in visible_items(main) if item.inherits("QQuickToolBar"))
+    places = [rectangle(item) for item in controls]
+    assert places[0].left() >= 0
+    assert places[-1].right() <= main.window.width()
+    assert all(left.right() <= right.left() for left, right in pairwise(places))
+    assert all(rectangle(bar).contains(place) for place in places)
+    for button in buttons:
+        text = button.property("implicitContentWidth")
+        assert button.property("availableWidth") >= text
+    return buttons
 
 
 @pytest.mark.parametrize("style", ["Fusion", "FluentWinUI3"])
