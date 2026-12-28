@@ -97,7 +97,8 @@ def check_format() -> int:
         if result.returncode != 0:
             print(result.stderr.decode(), file=sys.stderr)
             failed = True
-        elif result.stdout != path.read_bytes():
+        # On Windows, the output has the line endings of Windows.
+        elif result.stdout.replace(b"\r\n", b"\n") != path.read_bytes():
             print(f"Would reformat: {path.relative_to(ROOT)}")
             failed = True
     return int(failed)
