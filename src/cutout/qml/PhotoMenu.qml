@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 
 // The commands for the current photo and the list, opened with a right click on a photo
-Menu {
+WideMenu {
     id: root
 
     required property Action reveal

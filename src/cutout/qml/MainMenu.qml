@@ -199,16 +199,6 @@ MenuBar {
         id: backgroundGroup
     }
 
-    component WideMenu: Menu {
-        // Otherwise FluentWinUI3 cuts texts that need more than 200 pixels.
-        width: {
-            let widest = implicitWidth;
-            for (let index = 0; index < count; ++index)
-                widest = Math.max(widest, itemAt(index).implicitWidth + leftPadding + rightPadding);
-            return Math.ceil(widest);
-        }
-    }
-
     component BackgroundAction: Action {
         // A BackgroundModel.Choice
         required property int choice

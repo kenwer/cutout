@@ -397,8 +397,13 @@ def test_two_copies_of_the_app_and_a_crash(
         other.kill()
     assert files(folder) == [PART_NAME]
     server.go_on.set()
-    remove_unfinished(folder)
-    assert files(folder) == []
+
+    def is_clean() -> bool:
+        remove_unfinished(folder)
+        return files(folder) == []
+
+    # Windows can take a moment to remove the lock of a process that was killed.
+    wait_until(is_clean)
     assert install(installer)
 
 

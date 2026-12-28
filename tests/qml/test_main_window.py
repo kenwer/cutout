@@ -938,7 +938,7 @@ def test_controls_fit_in_the_smallest_window(
     main = open_window(FakeEngine)
     size = main.window.minimumSize()
     # The menu bar and buttons of this style are higher.
-    height = 410 if current_style() == "FluentWinUI3" else 400
+    height = 430 if current_style() == "FluentWinUI3" else 400
     assert (size.width(), size.height()) == (640, height)
     main.window.resize(size)
     (tmp_path / "1.jpg").touch()
@@ -953,16 +953,7 @@ def test_controls_fit_in_the_smallest_window(
     assert rectangle(find_button(main, "1 failed")).bottom() <= size.height()
     assert not any(button.property("highlighted") for button in buttons)
 
-    # The menu bar is only in the window because there is no display, except on Windows and Linux.
-    height = main.view.property("viewport").height()
-    if current_style() == "FluentWinUI3":
-        # The fonts of this computer can need more space than those of Windows. tools/drive_app.py
-        # measures it there.
-        assert height >= 200
-    elif current_style() == "Fusion":
-        assert height >= 240
-    else:
-        assert height + menu_bar_height(main) >= 240
+    assert photo_height(main) >= 240
 
     main.session.clear()
     assert not buttons[-1].isEnabled()
@@ -985,6 +976,7 @@ def test_controls_fit_in_the_smallest_window_during_an_export(
     drag_border(main, 400)
     main.window.grabWindow()
     buttons_that_fit(main)
+    assert photo_height(main) >= 240
     cancel = find_button(main, "Cancel export")
     assert cancel.property("availableWidth") >= cancel.property("implicitContentWidth")
     place = rectangle(cancel)
@@ -1002,6 +994,15 @@ def test_controls_fit_in_the_smallest_window_during_an_export(
     assert rectangle(bar).right() <= place.left()
     assert rectangle(bar).bottom() <= main.window.height()
     engine.allow(1)
+
+
+def photo_height(main: Main) -> float:
+    """Return the height of the photo as on a real screen."""
+    height = main.view.property("viewport").height()
+    if current_style() in ("Fusion", "FluentWinUI3"):
+        return height
+    # Without a display, the menu bar of macOS is in the window too.
+    return height + menu_bar_height(main)
 
 
 def test_texts_of_menus_are_not_cut(qtbot: QtBot, main: Main) -> None:

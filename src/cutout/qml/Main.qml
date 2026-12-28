@@ -27,7 +27,7 @@ ApplicationWindow {
     height: 640
     minimumWidth: 640
     // So that the photo is at least 240 high. FluentWinUI3 has a high menu bar and toolbar.
-    minimumHeight: app.controlStyle === "FluentWinUI3" ? 410 : 400
+    minimumHeight: app.controlStyle === "FluentWinUI3" ? 430 : 400
     visible: true
     title: app.title
     menuBar: MainMenu {
