@@ -44,11 +44,16 @@ WizardStyle=modern
 Type: filesandordirs; Name: "{app}\*"
 
 [UninstallDelete]
-; The cutout model, see model_file.py and model_installer.py. Only files that the app has made are
-; named, and never the folder, which can contain others.
+; Only what the app has made, and never the whole folder, which can contain other files. First the
+; cutout model, see model_file.py and model_installer.py.
 Type: files; Name: "{localappdata}\Cutout\BiRefNet-V2-DIS5K.onnx"
 Type: files; Name: "{localappdata}\Cutout\.BiRefNet-V2-DIS5K.onnx.part"
 Type: files; Name: "{localappdata}\Cutout\.BiRefNet-V2-DIS5K.onnx.lock"
+; What Qt keeps to open the window faster
+Type: files; Name: "{localappdata}\Cutout\cache\qmlcache\*.qmlc"
+Type: dirifempty; Name: "{localappdata}\Cutout\cache\qmlcache"
+Type: filesandordirs; Name: "{localappdata}\Cutout\cache\qtpipelinecache-*"
+Type: dirifempty; Name: "{localappdata}\Cutout\cache"
 Type: dirifempty; Name: "{localappdata}\Cutout"
 
 [Files]

@@ -272,6 +272,7 @@ def test_windows(setup: Path, pictures: Path) -> None:
     note, own = data / "note.txt", folder / "note.txt"
     for path in (note, own):
         path.write_text("a file of the user")
+    expect(any(data.glob("cache/*")), "Qt has made its cache")
     uninstall()
     expect(not model.exists(), "the model is gone")
     print(*data.rglob("*"), sep="\n")

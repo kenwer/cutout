@@ -17,16 +17,21 @@ def test_the_installer_looks_for_the_same_mutex() -> None:
     assert f'#define RunningMutex "{MUTEX_NAME}"' in SETUP_SCRIPT.read_text(encoding="utf-8")
 
 
-def test_uninstalling_only_deletes_the_files_of_the_model() -> None:
+def test_uninstalling_only_deletes_files_that_the_app_has_made() -> None:
     section = re.search(
         r"^\[UninstallDelete\]$(.+?)^\[", SETUP_SCRIPT.read_text(encoding="utf-8"), re.M | re.S
     )
     assert section
     entries = re.findall(r'^Type: (\w+); Name: "(.+)"$', section[1], re.M)
     folder = r"{localappdata}\Cutout"
+    cache = rf"{folder}\cache"
     names = [MODEL_NAME, PART_NAME, f".{MODEL_NAME}.lock"]
     assert entries == [
         *(("files", rf"{folder}\{name}") for name in names),
+        ("files", rf"{cache}\qmlcache\*.qmlc"),
+        ("dirifempty", rf"{cache}\qmlcache"),
+        ("filesandordirs", rf"{cache}\qtpipelinecache-*"),
+        ("dirifempty", cache),
         ("dirifempty", folder),
     ]
 
