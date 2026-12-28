@@ -51,9 +51,11 @@ GridLayout {
             ToolTip.text: qsTr("Go to the next failed photo")
         }
 
+        // The layout rounds the width of a text down, which would cut its end, hence Math.ceil.
         ElidedLabel {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.preferredWidth: Math.ceil(implicitWidth)
+            Layout.maximumWidth: Math.ceil(implicitWidth)
             visible: text !== ""
             text: {
                 const parts = [];
@@ -73,7 +75,8 @@ GridLayout {
 
         ElidedLabel {
             Layout.fillWidth: true
-            Layout.maximumWidth: implicitWidth
+            Layout.preferredWidth: Math.ceil(implicitWidth)
+            Layout.maximumWidth: Math.ceil(implicitWidth)
             visible: text !== ""
             text: root.modelProblem ? qsTr("! %1").arg(root.modelProblem) : ""
         }

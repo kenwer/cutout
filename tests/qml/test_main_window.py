@@ -937,7 +937,9 @@ def test_controls_fit_in_the_smallest_window(
 ) -> None:
     main = open_window(FakeEngine)
     size = main.window.minimumSize()
-    assert (size.width(), size.height()) == (640, 400)
+    # The menu bar and buttons of this style are higher.
+    height = 410 if current_style() == "FluentWinUI3" else 400
+    assert (size.width(), size.height()) == (640, height)
     main.window.resize(size)
     (tmp_path / "1.jpg").touch()
     main.session.open(urls([write_photo(tmp_path / "0.png", 90, 60), tmp_path / "1.jpg"]))
@@ -954,7 +956,8 @@ def test_controls_fit_in_the_smallest_window(
     # The menu bar is only in the window because there is no display, except on Windows and Linux.
     height = main.view.property("viewport").height()
     if current_style() == "FluentWinUI3":
-        # Its menu bar and buttons are high. On a real screen this has to be looked at.
+        # The fonts of this computer can need more space than those of Windows. tools/drive_app.py
+        # measures it there.
         assert height >= 200
     elif current_style() == "Fusion":
         assert height >= 240
@@ -1001,6 +1004,18 @@ def test_controls_fit_in_the_smallest_window_during_an_export(
     engine.allow(1)
 
 
+def test_texts_of_menus_are_not_cut(qtbot: QtBot, main: Main) -> None:
+    menus = MenuBar(qtbot, main.window)
+    context = qmlContext(main.window)
+    assert context
+    # Wider than the menus of the styles, as with the fonts of some systems
+    assert QQmlProperty(main.window, "font.pixelSize", context).write(20)
+    for path in (["&File"], ["&Edit"], ["&View", "Background"], ["&Help"]):
+        for text, item in menus.open(*path).items():
+            assert item.property("availableWidth") >= item.property("implicitContentWidth"), text
+        menus.close_menus()
+
+
 def buttons_that_fit(main: Main) -> list[QQuickItem]:
     """Return the buttons above the photo, and check that nothing there is cut or overlaps."""
     buttons = [find_button(main, text) for text in ("Show original", "\u2212", "+", "Fit", "100%")]
@@ -1020,7 +1035,8 @@ def buttons_that_fit(main: Main) -> list[QQuickItem]:
 
 @pytest.mark.parametrize("style", ["Fusion", "FluentWinUI3"])
 def test_controls_fit_with_the_styles_of_other_systems(style: str) -> None:
-    result = run_again("controls_fit_in_the_smallest", QT_QUICK_CONTROLS_STYLE=style)
+    tests = "controls_fit_in_the_smallest or texts_of_menus_are_not_cut"
+    result = run_again(tests, QT_QUICK_CONTROLS_STYLE=style)
     assert result.returncode == 0, result.stdout
 
 

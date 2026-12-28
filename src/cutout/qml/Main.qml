@@ -26,7 +26,8 @@ ApplicationWindow {
     width: 960
     height: 640
     minimumWidth: 640
-    minimumHeight: 400
+    // So that the photo is at least 240 high. FluentWinUI3 has a high menu bar and toolbar.
+    minimumHeight: app.controlStyle === "FluentWinUI3" ? 410 : 400
     visible: true
     title: app.title
     menuBar: MainMenu {
@@ -366,11 +367,13 @@ ApplicationWindow {
                         onOriginalReleased: root.releaseOriginal()
                     }
 
-                    // Neutral, because a color would change how the edge of a cutout looks
+                    // Neutral, because a color would change how the edge of a cutout looks. Depends on
+                    // the palette, because Qt can report a dark color scheme on Linux and keep light
+                    // controls.
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        color: Application.styleHints.colorScheme === Qt.Dark ? "#4a4a4a" : "#b4b4b4"
+                        color: root.palette.window.hslLightness < 0.5 ? "#4a4a4a" : "#b4b4b4"
 
                         PhotoCanvas {
                             anchors.fill: parent

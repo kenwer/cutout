@@ -58,7 +58,7 @@ MenuBar {
         MenuSeparator {}
     }
 
-    Menu {
+    WideMenu {
         id: fileMenu
 
         title: qsTr("&File")
@@ -82,7 +82,7 @@ MenuBar {
         }
     }
 
-    Menu {
+    WideMenu {
         id: editMenu
 
         title: qsTr("&Edit")
@@ -113,14 +113,14 @@ MenuBar {
         }
     }
 
-    Menu {
+    WideMenu {
         title: qsTr("&View")
 
         MenuItem {
             action: root.keepOriginal
         }
 
-        Menu {
+        WideMenu {
             title: qsTr("Background")
 
             BackgroundAction {
@@ -178,7 +178,7 @@ MenuBar {
         }
     }
 
-    Menu {
+    WideMenu {
         title: qsTr("&Help")
 
         MenuItem {
@@ -197,6 +197,16 @@ MenuBar {
 
     ActionGroup {
         id: backgroundGroup
+    }
+
+    component WideMenu: Menu {
+        // Otherwise FluentWinUI3 cuts texts that need more than 200 pixels.
+        width: {
+            let widest = implicitWidth;
+            for (let index = 0; index < count; ++index)
+                widest = Math.max(widest, itemAt(index).implicitWidth + leftPadding + rightPadding);
+            return Math.ceil(widest);
+        }
     }
 
     component BackgroundAction: Action {

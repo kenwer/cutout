@@ -204,8 +204,10 @@ def test_the_chosen_folder_is_used(qtbot: QtBot, export: Export) -> None:
 @pytest.mark.parametrize("way", ["mouse", "keyboard"])
 def test_the_path_of_the_folder_is_in_a_tooltip(export: Export, tmp_path: Path, way: str) -> None:
     export.window.resize(export.window.minimumSize())
-    # Names that would be formatted text, and a path that is wider than the window
-    folder = tmp_path / "<b>photos<" / "b>" / ("long name " * 12).strip() / "Fish"
+    # Names that would be formatted text, and a path that is wider than the window. Windows does not
+    # allow the characters of a tag.
+    markup = "&lt;b" if sys.platform == "win32" else "<b>photos</b>"
+    folder = tmp_path / markup / ("long name " * 12).strip() / "Fish"
     folder.mkdir(parents=True)
     export.exporter.chooseFolder(QUrl.fromLocalFile(folder))
     QTest.keyClick(export.window, Key.Key_E, Qt.KeyboardModifier.ControlModifier)

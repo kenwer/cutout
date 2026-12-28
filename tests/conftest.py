@@ -12,8 +12,9 @@ from fake_engine import PausedEngine
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("QT_QUICK_BACKEND", "software")
 if sys.platform == "win32":
-    # The style of the app. The default one of Qt draws with parts of Windows that need a display.
-    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "FluentWinUI3")
+    # The default style draws with parts of Windows that need a display. FluentWinUI3, which the app
+    # uses, writes warnings whenever a window is deleted. Some tests use it in their own process.
+    os.environ.setdefault("QT_QUICK_CONTROLS_STYLE", "Fusion")
     # Without a display, Qt does not look for the fonts of Windows itself.
     os.environ.setdefault("QT_QPA_FONTDIR", os.path.expandvars(r"%WINDIR%\Fonts"))
 # Otherwise the proxy of the computer would get the requests to the test server.
