@@ -40,7 +40,7 @@ class FakeShell(Shell):
         self.no = ""
         self.jobs = [job(WINDOWS), job(MAC)]
         self.annotation = NO_RUNNER
-        self.workflows = release.WORKFLOWS
+        self.workflows: tuple[str, ...] = release.WORKFLOWS
         self.during: Callable[[str], None] = lambda command: None
 
     def read(self, *command: str) -> str:
