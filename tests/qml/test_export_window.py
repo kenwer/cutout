@@ -48,11 +48,11 @@ class Export:
             save_photo(path)
         paths[2].write_text("not a photo")
         qtbot.waitUntil(self.window.isExposed)
-        assert not find_button(self.window, "Export").isEnabled()
+        assert "Export..." not in available_actions(self.window)
         self.session.open([QUrl.fromLocalFile(path) for path in paths])
-        assert not find_button(self.window, "Export").isEnabled()
+        assert "Export..." not in available_actions(self.window)
         self.session.loadModel()
-        qtbot.waitUntil(find_button(self.window, "Export").isEnabled)
+        qtbot.waitUntil(lambda: "Export..." in available_actions(self.window))
         # It would otherwise be random when the export counts it.
         qtbot.waitUntil(lambda: self.session.property("failedCount") == 1)
 
@@ -75,11 +75,14 @@ class Export:
     def wait(self, text: str, *, visible: bool = True) -> None:
         self._qtbot.waitUntil(lambda: (text in visible_texts(self.window)) is visible)
 
+    def open_options(self) -> None:
+        QTest.keyClick(self.window, Key.Key_E, Qt.KeyboardModifier.ControlModifier)
+        self.wait("Export all cutouts as PNG")
+
     def start(self) -> None:
         """Start an export with the keyboard only."""
         self.exporter.chooseFolder(QUrl.fromLocalFile(self.folder))
-        QTest.keyClick(self.window, Key.Key_E, Qt.KeyboardModifier.ControlModifier)
-        self.wait("Export all cutouts as PNG")
+        self.open_options()
         focused = self.window.activeFocusItem()
         assert focused.property("text") == "Export" and focused.property("visualFocus")
         self.press(Key.Key_Return)
@@ -117,7 +120,7 @@ def test_export_shows_progress_and_a_summary(export: Export) -> None:
     export.wait("Exporting: 1 of 3 done")
     assert "Clear list" not in available_actions(export.window)
     assert find_button(export.window, "Cancel export").isEnabled()
-    assert "Export" not in visible_texts(export.window)
+    assert "Export..." not in available_actions(export.window)
     (bar,) = progress_bars(export.window)
     assert bar.property("position") == pytest.approx(1 / 3)
     # I can keep inspecting.
@@ -140,7 +143,8 @@ def test_export_shows_progress_and_a_summary(export: Export) -> None:
     export.press(Key.Key_Return)
     export.wait("Export finished", visible=False)
     assert "Clear list" in available_actions(export.window)
-    assert find_button(export.window, "Export").isEnabled()
+    assert "Export..." in available_actions(export.window)
+    assert "Cancel export" not in visible_texts(export.window)
     assert not progress_bars(export.window)
 
 
@@ -150,7 +154,7 @@ def test_the_size_is_chosen_with_the_keyboard(
 ) -> None:
     export.engine.allow(2)
     export.exporter.chooseFolder(QUrl.fromLocalFile(export.folder))
-    click_button(export.window, "Export")
+    export.open_options()
     export.wait("Crop empty areas")
     if full:
         export.tab_to("Keep the full dimensions of the photo")
@@ -165,24 +169,18 @@ def test_the_size_is_chosen_with_the_keyboard(
 
 
 def test_a_folder_has_to_be_chosen_first(export: Export) -> None:
-    click_button(export.window, "Export")
+    export.open_options()
     export.wait("No folder chosen")
 
     assert focused_text(export.window) == "Choose folder..."
-    buttons = [
-        item.isEnabled()
-        for item in visible_items(export.window)
-        if item.inherits("QQuickButton") and item.property("text") == "Export"
-    ]
-    # The one in the dialog has no folder, and the one in the window is behind the dialog.
-    assert buttons == [False, False]
+    assert not find_button(export.window, "Export").isEnabled()
     export.press(Key.Key_Escape)
     export.wait("No folder chosen", visible=False)
-    assert find_button(export.window, "Export").isEnabled()
+    assert "Export..." in available_actions(export.window)
 
 
 def test_the_chosen_folder_is_used(qtbot: QtBot, export: Export) -> None:
-    click_button(export.window, "Export")
+    export.open_options()
     export.wait("Choose folder...")
     export.press(Key.Key_Return)
     qtbot.waitUntil(lambda: bool(open_dialogs(export.window, "QQuickFolderDialog")))
@@ -328,7 +326,7 @@ def test_an_export_can_be_canceled_during_a_computation(export: Export) -> None:
     assert export.names() == ["a_cutout.png"]
 
 
-def test_the_export_button_cancels_but_its_shortcut_does_not(export: Export) -> None:
+def test_the_button_cancels_but_the_shortcut_of_the_export_does_not(export: Export) -> None:
     export.engine.allow(1)
     export.start()
     export.wait("Exporting: 2 of 3 done")
@@ -338,13 +336,17 @@ def test_the_export_button_cancels_but_its_shortcut_does_not(export: Export) -> 
     assert not export.exporter.property("canceling")
     assert "Export all cutouts as PNG" not in visible_texts(export.window)
 
-    place = right_end(find_button(export.window, "Cancel export"))
     export.tab_to("Cancel export")
     export.press(Key.Key_Space)
     export.wait("Export canceled")
     export.press(Key.Key_Return)
     export.wait("Export canceled", visible=False)
-    assert right_end(find_button(export.window, "Export")) == place
+    # The button is gone, but the keys still reach the window.
+    QTest.keyPress(export.window, Key.Key_O)
+    assert export.window.property("showsOriginal")
+    QTest.keyRelease(export.window, Key.Key_O)
+    export.press(Key.Key_Down)
+    assert export.session.property("currentIndex") == 1
 
 
 def test_the_button_says_that_a_file_is_still_being_made(

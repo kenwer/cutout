@@ -15,7 +15,7 @@ ApplicationWindow {
     property bool holdsOriginal: false
     readonly property bool showsOriginal: holdsOriginal || keepOriginalAction.checked
     // The menus of macOS stay usable while a dialog is open, so the actions check this themselves.
-    readonly property bool dialogIsOpen: openDialog.dialogIsOpen || openFolderDialog.dialogIsOpen || clearDialog.visible || aboutDialog.visible || exportFlow.dialogIsOpen || modelFlow.dialogIsOpen
+    readonly property bool dialogIsOpen: addPhotosDialog.dialogIsOpen || addFolderDialog.dialogIsOpen || clearDialog.visible || aboutDialog.visible || exportFlow.dialogIsOpen || modelFlow.dialogIsOpen
 
     // A menu cannot be held, so its command stays on until it is chosen again or a hold ends.
     function releaseOriginal(): void {
@@ -30,8 +30,8 @@ ApplicationWindow {
     visible: true
     title: app.title
     menuBar: MainMenu {
-        openPhotos: openAction
-        openFolder: openFolderAction
+        addPhotos: addPhotosAction
+        addFolder: addFolderAction
         exportAll: exportFlow.action
         cancelExport: exportFlow.cancelAction
         clearList: clearAction
@@ -66,21 +66,21 @@ ApplicationWindow {
     }
 
     Action {
-        id: openAction
+        id: addPhotosAction
 
-        text: qsTr("Open photos")
+        text: qsTr("Add photos...")
         shortcut: "Ctrl+O"
         enabled: !root.dialogIsOpen
-        onTriggered: openDialog.open()
+        onTriggered: addPhotosDialog.open()
     }
 
     Action {
-        id: openFolderAction
+        id: addFolderAction
 
-        text: qsTr("Open folder")
+        text: qsTr("Add folder...")
         shortcut: "Ctrl+Shift+O"
         enabled: !root.dialogIsOpen
-        onTriggered: openFolderDialog.open()
+        onTriggered: addFolderDialog.open()
     }
 
     Action {
@@ -185,10 +185,10 @@ ApplicationWindow {
     }
 
     FreshDialog {
-        id: openDialog
+        id: addPhotosDialog
 
         sourceComponent: FileDialog {
-            title: qsTr("Open photos")
+            title: qsTr("Add photos")
             fileMode: FileDialog.OpenFiles
             nameFilters: [qsTr("Photos (%1)").arg(root.session.filePatterns), qsTr("All files (*)")]
             onAccepted: root.session.open(selectedFiles)
@@ -197,10 +197,10 @@ ApplicationWindow {
     }
 
     FreshDialog {
-        id: openFolderDialog
+        id: addFolderDialog
 
         sourceComponent: FolderDialog {
-            title: qsTr("Open all photos in a folder")
+            title: qsTr("Add all photos in a folder")
             onAccepted: root.session.open([selectedFolder])
             Component.onCompleted: currentFolder = root.session.photoFolder
         }
@@ -254,29 +254,11 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            // In the scope and not the header of the window, so that its controls pass the key O on
-            MainToolBar {
-                Layout.fillWidth: true
-                appModel: app
-                session: root.session
-                backgrounds: backgroundModel
-                openFolder: openFolderAction
-                fit: fitAction
-                actualSize: actualSizeAction
-                exportAll: exportFlow.action
-                cancelExport: exportFlow.cancelAction
-                backgroundKey: app.shortcutText(backgroundShortcut.sequence)
-                showsOriginal: root.showsOriginal
-                blocked: root.dialogIsOpen
-                keyTarget: keyScope
-                onOriginalHeld: root.holdsOriginal = true
-                onOriginalReleased: root.releaseOriginal()
-            }
-
             SplitView {
                 id: splitView
 
-                readonly property real photoMinimumWidth: 300
+                // So that the controls below the photo fit
+                readonly property real photoMinimumWidth: Math.max(300, photoToolBar.fullWidth)
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -295,33 +277,58 @@ ApplicationWindow {
                     session: root.session
                 }
 
-                // Neutral, because a color would change how the edge of a cutout looks
-                Rectangle {
+                ColumnLayout {
                     SplitView.fillWidth: true
                     SplitView.minimumWidth: splitView.photoMinimumWidth
-                    color: Application.styleHints.colorScheme === Qt.Dark ? "#4a4a4a" : "#b4b4b4"
+                    spacing: 0
 
-                    PhotoCanvas {
-                        anchors.fill: parent
-                        visible: root.session.hasImage
-                        view: photoView
-                        originalTiles: root.session.originalTiles
-                        cutoutTiles: root.session.cutoutTiles
-                        background: backgroundModel.current
-                        showsOriginal: root.showsOriginal
-                        Accessible.role: Accessible.Graphic
-                        Accessible.name: showsCutout ? qsTr("Cutout of %1").arg(root.session.currentName) : qsTr("Photo %1").arg(root.session.currentName)
+                    // Neutral, because a color would change how the edge of a cutout looks
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        color: Application.styleHints.colorScheme === Qt.Dark ? "#4a4a4a" : "#b4b4b4"
+
+                        PhotoCanvas {
+                            anchors.fill: parent
+                            visible: root.session.hasImage
+                            view: photoView
+                            originalTiles: root.session.originalTiles
+                            cutoutTiles: root.session.cutoutTiles
+                            background: backgroundModel.current
+                            showsOriginal: root.showsOriginal
+                            Accessible.role: Accessible.Graphic
+                            Accessible.name: showsCutout ? qsTr("Cutout of %1").arg(root.session.currentName) : qsTr("Photo %1").arg(root.session.currentName)
+                        }
+
+                        // In the middle, or at the bottom if there is an image to look at
+                        PhotoMessage {
+                            id: photoMessage
+
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            y: root.session.hasImage ? parent.height - height - 16 : (parent.height - height) / 2
+                            width: Math.min(implicitWidth, parent.width - 32)
+                            session: root.session
+                            addFolder: addFolderAction
+                            onModelRequested: modelFlow.offerAction.trigger()
+                        }
                     }
 
-                    // In the middle, or at the bottom if there is an image to look at
-                    PhotoMessage {
-                        id: photoMessage
+                    // In the scope and not the footer of the window, so that its controls pass the key O on
+                    PhotoToolBar {
+                        id: photoToolBar
 
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        y: root.session.hasImage ? parent.height - height - 16 : (parent.height - height) / 2
-                        width: Math.min(implicitWidth, parent.width - 32)
+                        Layout.fillWidth: true
+                        appModel: app
                         session: root.session
-                        onModelRequested: modelFlow.offerAction.trigger()
+                        backgrounds: backgroundModel
+                        fit: fitAction
+                        actualSize: actualSizeAction
+                        backgroundKey: app.shortcutText(backgroundShortcut.sequence)
+                        showsOriginal: root.showsOriginal
+                        blocked: root.dialogIsOpen
+                        keyTarget: keyScope
+                        onOriginalHeld: root.holdsOriginal = true
+                        onOriginalReleased: root.releaseOriginal()
                     }
                 }
             }
@@ -331,6 +338,8 @@ ApplicationWindow {
                 Layout.margins: 8
                 session: root.session
                 nextFailed: nextFailedAction
+                cancelExport: exportFlow.cancelAction
+                hasMacStyle: app.controlStyle === "macOS"
                 modelProblem: photoMessage.omitsModelProblem ? root.session.modelProblem : ""
             }
         }

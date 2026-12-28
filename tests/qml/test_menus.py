@@ -15,7 +15,6 @@ from main_window import (
     click,
     click_button,
     exporter_of,
-    find_button,
     model_of,
     open_window,
     visible_texts,
@@ -40,8 +39,16 @@ PREVIOUS_PHOTO, NEXT_PHOTO = (
     for name, key in (("Previous", "Up"), ("Next", "Down"))
 )
 CHOICES = {"Checkered", "White", "Black"}
-ALWAYS = {"Open photos", "Open folder", "Quit", "Background", "About", NEXT_BACKGROUND, *CHOICES}
-WITH_PHOTOS = {"Clear list", "Export", PREVIOUS_PHOTO, NEXT_PHOTO, "Fit", "100%"}
+ALWAYS = {
+    "Add photos...",
+    "Add folder...",
+    "Quit",
+    "Background",
+    "About",
+    NEXT_BACKGROUND,
+    *CHOICES,
+}
+WITH_PHOTOS = {"Clear list", "Export...", PREVIOUS_PHOTO, NEXT_PHOTO, "Fit", "100%"}
 
 
 class Menus(MenuBar):
@@ -146,9 +153,9 @@ def test_menus_show_the_shortcuts(menus: Menus) -> None:
     del shown["Quit"]
 
     assert {text: key for text, key in shown.items() if key} == {
-        "Open photos": "Ctrl+O",
-        "Open folder": "Ctrl+Shift+O",
-        "Export": "Ctrl+E",
+        "Add photos...": "Ctrl+O",
+        "Add folder...": "Ctrl+Shift+O",
+        "Export...": "Ctrl+E",
         "Fit": "Ctrl+0",
         "100%": "Ctrl+1",
     }
@@ -177,7 +184,7 @@ def test_arrow_keys_move_in_an_open_menu(menus: Menus) -> None:
     QTest.keyClick(menus.window, Key.Key_Down)
 
     chosen = {text for text, item in menus.items().items() if item.property("highlighted")}
-    assert chosen == {"Open folder"}
+    assert chosen == {"Add folder..."}
     assert menus.session.property("currentIndex") == 0
 
 
@@ -249,7 +256,7 @@ def test_clearing_the_list_ends_the_original(menus: Menus) -> None:
     ("path", "title"),
     [
         (["&Edit", "Clear list"], "Clear the list?"),
-        (["&File", "Export"], "Export all cutouts as PNG"),
+        (["&File", "Export..."], "Export all cutouts as PNG"),
         (["&Help", "About"], "Close"),
     ],
 )
@@ -282,7 +289,7 @@ def open_file_dialogs(menus: Menus) -> list[QObject]:
 
 # The file dialog that Qt draws without a display does not fit the macOS style.
 @pytest.mark.qt_log_ignore("current style does not support customization", extend=True)
-@pytest.mark.parametrize("command", ["Open photos", "Open folder"])
+@pytest.mark.parametrize("command", ["Add photos...", "Add folder..."])
 def test_file_dialogs_open_and_block_the_other_commands(menus: Menus, command: str) -> None:
     menus.choose("&File", command)
 
@@ -302,12 +309,12 @@ def test_export_can_be_canceled_in_the_menu(
     target = tmp_path / "export"
     target.mkdir()
     exporter.chooseFolder(QUrl.fromLocalFile(target))
-    menus.choose("&File", "Export")
+    menus.choose("&File", "Export...")
     menus.wait("Export all cutouts as PNG")
     QTest.keyClick(menus.window, Key.Key_Return)
     menus.wait("Exporting: 3 of 4 done")
 
-    assert menus.enabled() & {"Cancel export", "Export", "Clear list"} == {"Cancel export"}
+    assert menus.enabled() & {"Cancel export", "Export...", "Clear list"} == {"Cancel export"}
     menus.choose("&File", "Cancel export")
 
     menus.wait("Export canceled")
@@ -332,8 +339,10 @@ def test_quit_closes_the_window(menus: Menus) -> None:
     menus.qtbot.waitUntil(lambda: not menus.window.isVisible())
 
 
-def test_menu_bar_is_above_the_buttons(menus: Menus) -> None:
+def test_menu_bar_is_above_the_photo(menus: Menus) -> None:
     bar = menus.find("QQuickMenuBarItem")
     assert set(bar) == {"&File", "&Edit", "&View", "&Help"}
-    top = find_button(menus.window, "Open folder").mapToScene(QPointF(0, 0)).y()
+    view = menus.window.findChild(ViewTransformModel)
+    assert view
+    top = view.property("viewport").y()
     assert all(item.mapToScene(QPointF(0, item.height())).y() <= top for item in bar.values())

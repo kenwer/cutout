@@ -54,7 +54,7 @@ Item {
     Action {
         id: exportAction
 
-        text: qsTr("Export")
+        text: qsTr("Export...")
         shortcut: "Ctrl+E"
         enabled: !root.blocked && root.exporter.available
         onTriggered: optionsDialog.open()

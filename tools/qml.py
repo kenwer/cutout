@@ -277,7 +277,7 @@ def screenshot() -> int:
             wait(session, readyCount=1, failedCount=1, message=Message.Nothing)
             exporter = exporter_of(session)
             exporter.chooseFolder(QUrl.fromLocalFile(target))
-            press_button(window, "Export")
+            trigger(window, "Export...")
             save(session, window, f"{name}-options")
             # The button in the dialog has the focus.
             QTest.keyClick(window, Qt.Key.Key_Return)

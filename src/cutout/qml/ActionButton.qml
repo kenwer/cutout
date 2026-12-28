@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// A button of the toolbar, with its shortcut in the tooltip if it has one
+// A button of the main window, with its shortcut in the tooltip if it has one
 Button {
     id: root
 

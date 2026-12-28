@@ -8,6 +8,7 @@ Pane {
     id: root
 
     required property SessionViewModel session
+    required property Action addFolder
     readonly property ModelViewModel model: session.model
     readonly property bool isAboutModel: [SessionViewModel.NoPhotos, SessionViewModel.ModelMissing, SessionViewModel.ModelFailed].includes(session.message)
     // Whether the status line has to say what is wrong with the model. Not while a photo is loading,
@@ -15,6 +16,8 @@ Pane {
     readonly property bool omitsModelProblem: session.modelProblem !== "" && !model.active && !isAboutModel && session.message !== SessionViewModel.Loading
     // Whether the message can offer to get the model, or say how far that is
     readonly property bool needsModel: session.needsModelFile && isAboutModel
+    readonly property bool offersModel: needsModel && !model.active
+    readonly property bool offersFolder: session.message === SessionViewModel.NoPhotos
     readonly property bool busy: {
         switch (session.message) {
         case SessionViewModel.Loading:
@@ -34,7 +37,7 @@ Pane {
             return qsTr("The cutout starts when the model is ready (%1%).").arg(Math.floor(100 * model.done / model.size));
         switch (session.message) {
         case SessionViewModel.NoPhotos:
-            return qsTr("Drop photos or a folder here, or open them in the File menu.");
+            return qsTr("Drop photos or a folder here, or add them in the File menu.");
         case SessionViewModel.Loading:
             return qsTr("Loading %1").arg(session.currentName);
         case SessionViewModel.Waiting:
@@ -101,19 +104,28 @@ Pane {
                     const parts = [];
                     if (root.session.message === SessionViewModel.NoPhotos && root.session.modelProblem && !root.model.active)
                         parts.push(qsTr("%1.").arg(root.session.modelProblem));
-                    if (modelButton.visible && root.model.canceled)
+                    if (root.offersModel && root.model.canceled)
                         parts.push(qsTr("You canceled it."));
                     return parts.join("\n");
                 }
             }
 
-            Button {
-                id: modelButton
-
+            RowLayout {
                 Layout.alignment: Qt.AlignHCenter
-                visible: root.needsModel && !root.model.active
-                text: qsTr("Get the model...")
-                onClicked: root.modelRequested()
+                // Not from the buttons, which count as hidden while the row is
+                visible: root.offersFolder || root.offersModel
+                spacing: 8
+
+                Button {
+                    visible: root.offersFolder
+                    action: root.addFolder
+                }
+
+                Button {
+                    visible: root.offersModel
+                    text: qsTr("Get the model...")
+                    onClicked: root.modelRequested()
+                }
             }
         }
     }

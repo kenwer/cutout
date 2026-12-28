@@ -11,6 +11,7 @@ import pytest
 from fake_engine import FakeEngine
 from main_window import (
     MenuBar,
+    available_actions,
     click_button,
     find_button,
     model_of,
@@ -128,12 +129,12 @@ def test_waiting_cutouts_start_after_the_download(setup: Setup) -> None:
 
     setup.wait_for_half()
     setup.wait("Downloading the model: 0 of 2 MB")
-    assert not find_button(setup.window, "Export").isEnabled()
+    assert "Export..." not in available_actions(setup.window)
     setup.server.go_on.set()
 
     setup.wait_for_cutout()
     assert setup.model_file.read_bytes() == CONTENT
-    assert find_button(setup.window, "Export").isEnabled()
+    assert "Export..." in available_actions(setup.window)
     assert setup.session.property("modelProblem") == ""
 
 
@@ -374,7 +375,7 @@ def test_the_progress_fits_into_a_small_window(setup: Setup) -> None:
     setup.accept()
     setup.wait("Cancel download")
 
-    for text in ("Cancel download", "Export", "100%"):
+    for text in ("Cancel download", "100%"):
         button = find_button(setup.window, text)
         assert (
             button.mapToScene(button.boundingRect().topRight()).x() <= setup.window.minimumWidth()

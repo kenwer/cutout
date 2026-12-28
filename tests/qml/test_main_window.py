@@ -54,7 +54,6 @@ from PySide6.QtGui import (
 )
 from PySide6.QtQml import QQmlExpression, QQmlProperty, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickWindow
-from PySide6.QtQuickControls2 import QQuickStyle
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
 
@@ -403,7 +402,7 @@ def current(main: Main) -> int:
     return row
 
 
-@pytest.mark.parametrize("focused", ["", "Open folder", "Checkered", "0.png"])
+@pytest.mark.parametrize("focused", ["", "Fit", "Checkered", "0.png"])
 def test_up_and_down_change_the_photo_wherever_the_focus_is(three: Main, focused: str) -> None:
     if focused:
         focus(three, focused)
@@ -444,7 +443,7 @@ def test_clear_list_asks_first(qtbot: QtBot, three: Main) -> None:
     QTest.keyClick(three.window, Qt.Key.Key_Backtab)
     QTest.keyClick(three.window, Qt.Key.Key_Return)
     wait_for(qtbot, three, count=0, hasImage=False)
-    assert "Drop photos or a folder here, or open them in the File menu." in visible_texts(three)
+    assert "Drop photos or a folder here, or add them in the File menu." in visible_texts(three)
     assert rows(three) == {}
 
 
@@ -573,7 +572,7 @@ def focus(main: Main, name: str) -> None:
     assert item.hasActiveFocus()
 
 
-@pytest.mark.parametrize("focused", ["", "Open folder", "0.png", "Checkered", "Show original"])
+@pytest.mark.parametrize("focused", ["", "Fit", "0.png", "Checkered", "Show original"])
 def test_original_is_shown_while_the_key_is_held(dots: Main, focused: str) -> None:
     if focused:
         focus(dots, focused)
@@ -733,7 +732,7 @@ def area_ratio(main: Main) -> float:
 
 def test_shortcuts_are_shown(dots: Main) -> None:
     assert tooltip(dots, "Show original") == "Show original (hold O)"
-    assert tooltip(dots, "Open folder").startswith("Open folder (")
+    assert tooltip(dots, "Fit").startswith("Fit (")
     assert tooltip_of(background_box(dots.window)) == "Next background (B)"
 
 
@@ -833,17 +832,18 @@ def test_status_line_tells_how_many_photos_were_added(main: Main) -> None:
     assert not any("Added" in text for text in visible_texts(main))
 
 
-def test_open_folder_adds_its_photos(qtbot: QtBot, main: Main, tmp_path: Path) -> None:
+def test_button_without_photos_adds_a_folder(qtbot: QtBot, main: Main, tmp_path: Path) -> None:
     folder = tmp_path / "photos"
     folder.mkdir()
     write_photo(folder / "a.png", 30, 20)
 
-    click_button(main, "Open folder")
+    click_button(main, "Add folder...")
     qtbot.waitUntil(lambda: bool(open_dialogs(main.window, "QQuickFolderDialog")))
     (dialog,) = open_dialogs(main.window, "QQuickFolderDialog")
     dialog.setProperty("selectedFolder", QUrl.fromLocalFile(folder))
     QMetaObject.invokeMethod(dialog, "accept")
     qtbot.waitUntil(lambda: "Added: 1" in visible_texts(main))
+    assert "Add folder..." not in visible_texts(main)
 
     main.session.open(urls([tmp_path]))
     assert "Folders without readable photos: 1" in visible_texts(main)
@@ -853,8 +853,8 @@ def test_open_folder_adds_its_photos(qtbot: QtBot, main: Main, tmp_path: Path) -
 @pytest.mark.parametrize(
     ("command", "kind", "selection"),
     [
-        ("Open photos", "QQuickFileDialog", "selectedFile"),
-        ("Open folder", "QQuickFolderDialog", "selectedFolder"),
+        ("Add photos...", "QQuickFileDialog", "selectedFile"),
+        ("Add folder...", "QQuickFolderDialog", "selectedFolder"),
     ],
 )
 def test_dialogs_start_at_the_last_photos(
@@ -875,7 +875,7 @@ def test_dialogs_start_at_the_last_photos(
     main.session.open(urls(photos[:1]))
     dialog = open_dialog()
     assert dialog.property("currentFolder") == QUrl.fromLocalFile(folders[0])
-    chosen = photos[0] if command == "Open photos" else folders[0]
+    chosen = photos[0] if command == "Add photos..." else folders[0]
     dialog.setProperty(selection, QUrl.fromLocalFile(chosen))
     QMetaObject.invokeMethod(dialog, "accept")
     qtbot.waitUntil(lambda: not open_dialogs(main.window, kind))
@@ -912,17 +912,17 @@ def test_controls_fit_in_the_smallest_window(
     wait_for(qtbot, main, readyCount=1, failedCount=1, hasCutout=True)
     main.window.grabWindow()
 
-    buttons = buttons_that_fit(main, "Open folder", "Show original", "Fit", "100%", "Export")
+    # With the widest list, the photo has the least space.
+    drag_border(main, 400)
+    main.window.grabWindow()
+    buttons = buttons_that_fit(main)
     assert rectangle(find_button(main, "1 failed")).bottom() <= size.height()
-    assert [button.property("highlighted") for button in buttons] == [
-        *[False] * 4,
-        QQuickStyle.name() != "macOS",
-    ]
+    assert not any(button.property("highlighted") for button in buttons)
 
     # The menu bar is only in the window because there is no display, except on Windows and Linux.
     height = main.view.property("viewport").height()
     if current_style() == "FluentWinUI3":
-        # Its menu bar and toolbar are high. On a real screen this has to be looked at.
+        # Its menu bar and buttons are high. On a real screen this has to be looked at.
         assert height >= 200
     elif current_style() == "Fusion":
         assert height >= 240
@@ -931,7 +931,6 @@ def test_controls_fit_in_the_smallest_window(
 
     main.session.clear()
     assert not buttons[-1].isEnabled()
-    assert not buttons[-1].property("highlighted")
 
 
 def test_controls_fit_in_the_smallest_window_during_an_export(
@@ -948,28 +947,33 @@ def test_controls_fit_in_the_smallest_window_during_an_export(
     qtbot.waitUntil(lambda: "Exporting: 0 of 1 done" in visible_texts(main))
     main.window.grabWindow()
 
-    texts = ["Open folder", "Show original", "Fit", "100%", "Cancel export"]
-    buttons = buttons_that_fit(main, *texts)
-    assert not any(button.property("highlighted") for button in buttons)
+    drag_border(main, 400)
+    main.window.grabWindow()
+    buttons_that_fit(main)
+    cancel = find_button(main, "Cancel export")
+    assert cancel.property("availableWidth") >= cancel.property("implicitContentWidth")
     # At the end of the button, where it has no text
-    place = rectangle(buttons[-1])
+    place = rectangle(cancel)
+    assert place.right() <= main.window.width()
+    assert place.bottom() <= main.window.height()
     ratio = main.window.effectiveDevicePixelRatio()
     pixel = (QPointF(place.right() - 12, place.center().y()) * ratio).toPoint()
     assert main.window.grabWindow().pixelColor(pixel).name() == "#d32f2f"
     (bar,) = (item for item in visible_items(main) if item.inherits("QQuickProgressBar"))
-    assert rectangle(bar).right() <= main.window.width()
+    assert rectangle(bar).right() <= place.left()
     assert rectangle(bar).bottom() <= main.window.height()
     engine.allow(1)
 
 
-def buttons_that_fit(main: Main, *texts: str) -> list[QQuickItem]:
-    """Return the buttons of the toolbar, and check that nothing in it is cut or overlaps."""
-    buttons = [find_button(main, text) for text in texts]
-    controls = [buttons[0], background_box(main.window), *buttons[1:]]
+def buttons_that_fit(main: Main) -> list[QQuickItem]:
+    """Return the buttons below the photo, and check that nothing there is cut or overlaps."""
+    buttons = [find_button(main, text) for text in ("Show original", "Fit", "100%")]
+    controls = [background_box(main.window), *buttons]
     (bar,) = (item for item in visible_items(main) if item.inherits("QQuickToolBar"))
     places = [rectangle(item) for item in controls]
-    assert places[0].left() >= 0
-    assert places[-1].right() <= main.window.width()
+    photo = main.view.property("viewport")
+    assert rectangle(bar).topLeft() == photo.bottomLeft()
+    assert rectangle(bar).width() == photo.width()
     assert all(left.right() <= right.left() for left, right in pairwise(places))
     assert all(rectangle(bar).contains(place) for place in places)
     for button in buttons:
@@ -1024,7 +1028,8 @@ def test_border_between_list_and_photo_can_be_moved(qtbot: QtBot, three: Main) -
     drag_border(three, 700)
     three.window.resize(three.window.minimumSize())
     qtbot.waitUntil(lambda: three.view.property("viewport").right() == 640)
-    assert three.view.property("viewport").width() == 300
+    assert three.view.property("viewport").width() >= 300
+    buttons_that_fit(three)
 
 
 def name_in_status_line(main: Main) -> QQuickItem:
@@ -1061,8 +1066,7 @@ def test_status_line_shows_the_name_of_the_current_photo(
         assert not label.property("truncated")
         places.append(main.view.property("viewport"))
     assert places[0] == places[1] == places[2]
-    (bar,) = (item for item in visible_items(main) if item.inherits("QQuickToolBar"))
-    assert places[0].top() == rectangle(bar).bottom()
+    assert places[0].top() == menu_bar_height(main)
 
 
 def test_name_that_does_not_fit_is_cut_and_has_a_tooltip(

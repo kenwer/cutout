@@ -41,22 +41,13 @@ INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
     "ExistingFilesDialog.qml": {"exporter": EXPORTER, "width": 400},
     "ExportFlow.qml": {"exporter": EXPORTER, "blocked": False},
     "ExportOptionsDialog.qml": {"exporter": EXPORTER},
-    "ExportStatus.qml": {"exporter": EXPORTER},
+    "ExportStatus.qml": {"exporter": EXPORTER, "hasMacStyle": False},
     "ExportSummaryDialog.qml": {"exporter": EXPORTER, "maximumHeight": 300},
     "LicenseText.qml": {"markdown": "# License"},
     "Main.qml": {"session": SESSION},
     "MainMenu.qml": {
         "backgrounds": BackgroundModel(),
         "blocked": False,
-    },
-    "MainToolBar.qml": {
-        "appModel": AppViewModel(),
-        "session": SESSION,
-        "backgrounds": BackgroundModel(),
-        "backgroundKey": "B",
-        "showsOriginal": False,
-        "blocked": False,
-        "keyTarget": KEY_TARGET,
     },
     "ModelFlow.qml": {"model": MODEL, "blocked": False, "needsModel": True, **LICENSE},
     "ModelLicenseDialog.qml": {"markdown": "# License", "width": 400, "maximumHeight": 300},
@@ -72,7 +63,16 @@ INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
     "PhotoList.qml": {"session": SESSION},
     "PhotoMessage.qml": {"session": SESSION},
     "PhotoRow.qml": {"name": "beetle.jpg", "photoState": 0},
-    "StatusLine.qml": {"session": SESSION, "modelProblem": ""},
+    "PhotoToolBar.qml": {
+        "appModel": AppViewModel(),
+        "session": SESSION,
+        "backgrounds": BackgroundModel(),
+        "backgroundKey": "B",
+        "showsOriginal": False,
+        "blocked": False,
+        "keyTarget": KEY_TARGET,
+    },
+    "StatusLine.qml": {"session": SESSION, "modelProblem": "", "hasMacStyle": False},
 }
 
 

@@ -3,18 +3,15 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Cutout
 
-// The commands that are used all the time. All others are only in the menu bar.
+// The controls for looking at the photo, below it. All other commands are only in the menu bar.
 ToolBar {
     id: root
 
     required property AppViewModel appModel
     required property SessionViewModel session
     required property BackgroundModel backgrounds
-    required property Action openFolder
     required property Action fit
     required property Action actualSize
-    required property Action exportAll
-    required property Action cancelExport
     // The key for the next background
     required property string backgroundKey
     required property bool showsOriginal
@@ -23,24 +20,22 @@ ToolBar {
     // Gets the keys before the choice of the background does, which would search its texts for a letter
     required property Item keyTarget
 
-    readonly property bool hasMacStyle: appModel.controlStyle === "macOS"
+    // The width at which every control has the size that its style wants
+    readonly property real fullWidth: controls.implicitWidth + 16
 
     signal originalHeld
     signal originalReleased
 
+    position: ToolBar.Footer
+
     RowLayout {
+        id: controls
+
         anchors.fill: parent
         anchors.leftMargin: 8
         anchors.rightMargin: 8
         // The buttons of the macOS style have space around them.
-        spacing: root.hasMacStyle ? 0 : 8
-
-        ActionButton {
-            action: root.openFolder
-            shortcutText: root.appModel.shortcutText(root.openFolder.shortcut)
-        }
-
-        ToolSeparator {}
+        spacing: root.appModel.controlStyle === "macOS" ? 0 : 8
 
         ComboBox {
             // In the order of BackgroundModel.Choice
@@ -85,19 +80,6 @@ ToolBar {
 
         Item {
             Layout.fillWidth: true
-        }
-
-        // One button for both, so that it keeps the focus of the keyboard
-        ActionButton {
-            readonly property ExportViewModel exporter: root.session.exporter
-
-            action: exporter.active ? root.cancelExport : root.exportAll
-            text: exporter.canceling ? qsTr("Canceling") : action.text
-            // On macOS, a blue button is the one that the return key presses.
-            highlighted: !root.hasMacStyle && enabled && !exporter.active
-            stops: exporter.active
-            hasSpaceAround: root.hasMacStyle
-            shortcutText: exporter.active ? "" : root.appModel.shortcutText(root.exportAll.shortcut)
         }
     }
 }

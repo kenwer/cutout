@@ -11,7 +11,7 @@
 - Macs with less than 32 GB of memory compute cutouts on the CPU, which is slower but needs less memory
 - HEIF photos that describe their colors without an ICC profile, such as HLG, PQ and Display P3, have the right colors on the screen and in the PNG
 - The app downloads the cutout model after you have accepted its licenses, or copies it from a file
-- Folders can be dropped on the window or opened with "Open folder", which adds all photos in them
+- Folders can be dropped on the window or added with "Add folder...", which adds all photos in them
 - Cmd+A selects all files in the file dialogs on macOS
 - The status line says how many photos were added, and how many were already in the list
 - A menu bar with all commands and their shortcuts
@@ -28,13 +28,13 @@
 
 ### Changed
 
-- One toolbar with the commands that are used all the time, and more space for the photo. "Open photos", "Clear list" and "About" are in the menu bar
+- The controls for looking at the photo are below it. Photos are added and exported from the File menu, and an empty window has a button that adds a folder
 - The name of the current photo is in the status line, and the list of photos can be made wider
-- While an export runs, the export button is red and cancels it, and the status line shows a progress bar
+- While an export runs, the status line shows a progress bar and a red button that cancels it
 - The selected photo has the highlight color of the system, and the area around the photo is a neutral gray
 - The smallest window is now 640 x 400
 - Buttons, dialogs and colors look native on macOS, Windows and Linux
-- "Open photos" and "Open folder" start in the folder of the last photos, and the export dialog in the last export folder
+- "Add photos..." and "Add folder..." start in the folder of the last photos, and the export dialog in the last export folder
 - Clearer messages: how many PNGs already exist, how many photos were not exported because of canceling, the name of the export folder, and a missing model only once
 - Failed photos that are opened again stay counted as failed until their new result is there
 - [Dev] Reading HEIF photos needs slightly less memory

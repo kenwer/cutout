@@ -9,6 +9,8 @@ GridLayout {
 
     required property SessionViewModel session
     required property Action nextFailed
+    required property Action cancelExport
+    required property bool hasMacStyle
     // What is wrong with the model, unless it is said elsewhere
     required property string modelProblem
 
@@ -79,6 +81,8 @@ GridLayout {
         id: exportStatus
 
         exporter: root.session.exporter
+        cancelExport: root.cancelExport
+        hasMacStyle: root.hasMacStyle
     }
 
     // Never at the same time as an export, which needs the model

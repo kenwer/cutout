@@ -8,8 +8,8 @@ import Cutout
 MenuBar {
     id: root
 
-    required property Action openPhotos
-    required property Action openFolder
+    required property Action addPhotos
+    required property Action addFolder
     required property Action exportAll
     required property Action cancelExport
     required property Action clearList
@@ -60,11 +60,11 @@ MenuBar {
         title: qsTr("&File")
 
         MenuItem {
-            action: root.openPhotos
+            action: root.addPhotos
         }
 
         MenuItem {
-            action: root.openFolder
+            action: root.addFolder
         }
 
         MenuSeparator {}
