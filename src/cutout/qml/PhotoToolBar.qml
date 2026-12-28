@@ -24,7 +24,8 @@ ToolBar {
     // Gets the keys before the choice of the background does, which would search its texts for a letter
     required property Item keyTarget
 
-    // The width that all controls need for their texts
+    readonly property bool hasMacStyle: appModel.controlStyle === "macOS"
+    // The width that all controls need
     readonly property real minimumWidth: {
         const buttons = [originalButton, zoomOutButton, zoomInButton, fitButton, actualSizeButton];
         const widths = buttons.reduce((sum, button) => sum + button.Layout.minimumWidth, backgroundBox.implicitWidth);
@@ -41,7 +42,7 @@ ToolBar {
         anchors.leftMargin: 8
         anchors.rightMargin: 8
         // The buttons of the macOS style have space around them.
-        spacing: root.appModel.controlStyle === "macOS" ? 0 : 8
+        spacing: root.hasMacStyle ? 0 : 8
 
         ComboBox {
             id: backgroundBox
@@ -65,6 +66,7 @@ ToolBar {
         ActionButton {
             id: originalButton
 
+            hasSpaceAround: root.hasMacStyle
             text: qsTr("Show original")
             shortcutText: qsTr("hold %1").arg(root.appModel.shortcutText("O"))
             // It stays enabled while it is held, also if the next photo has no cutout.
@@ -95,6 +97,7 @@ ToolBar {
         ActionButton {
             id: fitButton
 
+            hasSpaceAround: root.hasMacStyle
             action: root.fit
             shortcutText: root.appModel.shortcutText(root.fit.shortcut)
         }
@@ -102,6 +105,7 @@ ToolBar {
         ActionButton {
             id: actualSizeButton
 
+            hasSpaceAround: root.hasMacStyle
             action: root.actualSize
             shortcutText: root.appModel.shortcutText(root.actualSize.shortcut)
         }
@@ -111,9 +115,10 @@ ToolBar {
         }
     }
 
-    // Only as wide as it needs to be, because some styles make every button wide enough for a word
+    // Some styles make every button wide enough for a word, which a sign does not need.
     component SignButton: ActionButton {
-        implicitWidth: Math.max(implicitHeight, implicitContentWidth + leftPadding + rightPadding)
+        Layout.maximumWidth: hasSpaceAround ? implicitWidth : Math.max(implicitHeight, Layout.minimumWidth)
+        hasSpaceAround: root.hasMacStyle
         name: action.text
         shortcutText: root.appModel.shortcutText(action.shortcut)
     }

@@ -14,10 +14,11 @@ Button {
     // The macOS style draws the button smaller than the control.
     property bool hasSpaceAround: false
 
-    // Some styles make it wider than its text, which it gives up in a small window.
+    // Some styles make it wider than its text, which it gives up in a small window. The macOS style draws
+    // the button and its text off center then.
     Layout.fillWidth: true
     Layout.maximumWidth: implicitWidth
-    Layout.minimumWidth: implicitContentWidth + leftPadding + rightPadding
+    Layout.minimumWidth: hasSpaceAround ? implicitWidth : implicitContentWidth + leftPadding + rightPadding
     Accessible.name: name
     Accessible.description: shortcutText
     // Not while it is pressed, because it covers the edge of the photo
