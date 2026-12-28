@@ -5,6 +5,7 @@ from importlib.metadata import version
 from PySide6.QtCore import Property, QObject, Slot
 from PySide6.QtGui import QKeySequence
 from PySide6.QtQml import QmlElement
+from PySide6.QtQuickControls2 import QQuickStyle
 
 from cutout.core.app_info import window_title
 from cutout.core.model_file import MODEL_PAGE
@@ -22,6 +23,12 @@ class AppViewModel(QObject):
         return window_title("Cutout", version("cutout"))
 
     title = Property(str, _title, constant=True)
+
+    def _control_style(self) -> str:
+        return QQuickStyle.name()
+
+    # For the few things that depend on it, such as the space between buttons
+    controlStyle = Property(str, _control_style, constant=True)
 
     def _model_page(self) -> str:
         return MODEL_PAGE

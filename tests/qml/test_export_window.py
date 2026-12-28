@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fake_engine import PausedEngine
 from main_window import (
+    available_actions,
     click_button,
     exporter_of,
     find_button,
@@ -108,7 +109,7 @@ def test_export_shows_progress_and_a_summary(export: Export) -> None:
     export.start()
 
     export.wait("Exporting: 1 of 3 done")
-    assert not find_button(export.window, "Clear list").isEnabled()
+    assert "Clear list" not in available_actions(export.window)
     assert not find_button(export.window, "Export").isEnabled()
     # I can keep inspecting.
     export.press(Key.Key_Down)
@@ -129,7 +130,7 @@ def test_export_shows_progress_and_a_summary(export: Export) -> None:
     # "Close" has the focus.
     export.press(Key.Key_Return)
     export.wait("Export finished", visible=False)
-    assert find_button(export.window, "Clear list").isEnabled()
+    assert "Clear list" in available_actions(export.window)
 
 
 @pytest.mark.parametrize(("full", "size"), [(False, (20, 19)), (True, (60, 50))])
@@ -193,7 +194,7 @@ def test_the_chosen_folder_is_used(qtbot: QtBot, export: Export) -> None:
 
 @pytest.mark.parametrize("way", ["mouse", "keyboard"])
 def test_the_path_of_the_folder_is_in_a_tooltip(export: Export, tmp_path: Path, way: str) -> None:
-    export.window.resize(560, 320)
+    export.window.resize(export.window.minimumSize())
     # Names that would be formatted text, and a path that is wider than the window
     folder = tmp_path / "<b>photos<" / "b>" / ("long name " * 12).strip() / "Fish"
     folder.mkdir(parents=True)
@@ -213,7 +214,12 @@ def test_the_path_of_the_folder_is_in_a_tooltip(export: Export, tmp_path: Path, 
 
     export.wait(str(folder))
     (tip,) = (item for item in visible_items(export.window) if item.property("text") == str(folder))
-    assert 0 <= tip.mapToScene(tip.boundingRect().topLeft()).x() < right_end(tip) <= 560
+    assert (
+        0
+        <= tip.mapToScene(tip.boundingRect().topLeft()).x()
+        < right_end(tip)
+        <= export.window.minimumWidth()
+    )
     assert tip.property("lineCount") > 1
     context = qmlContext(tip)
     assert context
@@ -255,7 +261,7 @@ def test_existing_files_are_asked_about_with_the_keyboard(
     export.start()
     export.wait("Replace existing files?")
     assert "Preparing the export" in visible_texts(export.window)
-    assert not find_button(export.window, "Clear list").isEnabled()
+    assert "Clear list" not in available_actions(export.window)
 
     export.press(*keys)
 
@@ -347,19 +353,19 @@ def right_end(item: QQuickItem) -> float:
 
 
 def test_long_lists_of_failures_scroll_in_a_small_window(export: Export, tmp_path: Path) -> None:
-    export.window.resize(560, 320)
+    export.window.resize(export.window.minimumSize())
     missing = [QUrl.fromLocalFile(tmp_path / f"missing-{number}.jpg") for number in range(100)]
     export.session.open(missing)
     export.start()
     export.wait("Exporting: 101 of 103 done")
     # The status line has room for all of it.
-    assert right_end(find_button(export.window, "Cancel export")) <= 560
+    assert right_end(find_button(export.window, "Cancel export")) <= export.window.minimumWidth()
     export.engine.allow(2)
     export.wait("Export finished")
     export.wait("! 101 failed")
     dialog = find_button(export.window, "Close")
     bottom = dialog.mapToScene(dialog.boundingRect().bottomLeft()).y()
-    assert bottom < 320
+    assert bottom < export.window.minimumHeight()
 
     # From "Close" to the list
     export.press(Key.Key_Tab)

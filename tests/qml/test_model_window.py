@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 from fake_engine import FakeEngine
 from main_window import (
+    MenuBar,
     click_button,
     find_button,
     model_of,
@@ -325,7 +326,7 @@ def test_the_missing_model_is_still_reported_after_canceling_without_photos(setu
 
 
 def test_about_names_the_model_and_its_license(setup: Setup) -> None:
-    click_button(setup.window, "About")
+    MenuBar(setup.qtbot, setup.window).choose("&Help", "About")
     setup.wait("Close")
 
     (area,) = (item for item in visible_items(setup.window) if item.inherits("QQuickTextEdit"))
@@ -344,7 +345,7 @@ def test_about_names_the_model_and_its_license(setup: Setup) -> None:
 
 
 def test_the_progress_fits_into_a_small_window(setup: Setup) -> None:
-    setup.window.resize(560, 320)
+    setup.window.resize(setup.window.minimumSize())
     setup.server.go_on.clear()
     setup.offer()
     setup.press(Key.Key_Return)
@@ -353,7 +354,9 @@ def test_the_progress_fits_into_a_small_window(setup: Setup) -> None:
 
     for text in ("Cancel download", "Export", "100%"):
         button = find_button(setup.window, text)
-        assert button.mapToScene(button.boundingRect().topRight()).x() <= 560
+        assert (
+            button.mapToScene(button.boundingRect().topRight()).x() <= setup.window.minimumWidth()
+        )
 
 
 # The code of the real app, but with a local server, another folder and a fake engine. It must never

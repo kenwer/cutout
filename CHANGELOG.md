@@ -28,8 +28,12 @@
 
 ### Changed
 
+- One toolbar with the commands that are used all the time, and more space for the photo. "Open photos", "Clear list" and "About" are in the menu bar
+- The full name of the current photo is above it, and the list of photos can be made wider
+- The selected photo has the highlight color of the system, and the area around the photo is a neutral gray
+- The smallest window is now 640 x 400
 - Buttons, dialogs and colors look native on macOS, Windows and Linux
-- "Open" and "Open folder" start in the folder of the last photos, and the export dialog in the last export folder
+- "Open photos" and "Open folder" start in the folder of the last photos, and the export dialog in the last export folder
 - Clearer messages: how many PNGs already exist, how many photos were not exported because of canceling, the name of the export folder, and a missing model only once
 - Failed photos that are opened again stay counted as failed until their new result is there
 - [Dev] Reading HEIF photos needs slightly less memory

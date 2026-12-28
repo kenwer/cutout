@@ -34,7 +34,7 @@ Pane {
             return qsTr("The cutout starts when the model is ready (%1%).").arg(Math.floor(100 * model.done / model.size));
         switch (session.message) {
         case SessionViewModel.NoPhotos:
-            return qsTr("Drop photos or a folder here, or open them.");
+            return qsTr("Drop photos or a folder here, or open them in the File menu.");
         case SessionViewModel.Loading:
             return qsTr("Loading %1").arg(session.currentName);
         case SessionViewModel.Waiting:

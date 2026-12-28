@@ -10,19 +10,20 @@ from pathlib import Path
 import pytest
 from fake_engine import PausedEngine
 from main_window import (
+    MenuBar,
+    available_actions,
+    click,
     click_button,
     exporter_of,
     find_button,
     model_of,
     open_window,
-    visible_items,
     visible_texts,
 )
 from model_server import no_installer
 from PIL import Image
 from PySide6.QtCore import QObject, QPointF, Qt, QUrl
 from PySide6.QtQml import QQmlProperty, qmlContext
-from PySide6.QtQuick import QQuickItem
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
 
@@ -35,55 +36,19 @@ CTRL = Qt.KeyboardModifier.ControlModifier
 SHOW_ORIGINAL = "Show original (hold O)"
 NEXT_BACKGROUND = "Next background (B)"
 CHOICES = {"Checkered", "White", "Black"}
-ALWAYS = {"Open", "Open folder", "Quit", "Background", "About", NEXT_BACKGROUND, *CHOICES}
+ALWAYS = {"Open photos", "Open folder", "Quit", "Background", "About", NEXT_BACKGROUND, *CHOICES}
 WITH_PHOTOS = {"Clear list", "Export", "Previous photo", "Next photo", "Fit", "100%"}
 
 
-class Menus:
+class Menus(MenuBar):
     """The main window with its menu bar."""
 
     def __init__(self, qtbot: QtBot, load: Callable[[], CutoutEngine]) -> None:
         self.session = SessionViewModel(load, no_installer())
-        self.window, self.close = open_window(self.session)
+        window, self.close = open_window(self.session)
+        super().__init__(qtbot, window)
         self.session.loadModel()
-        self.qtbot = qtbot
         qtbot.waitUntil(self.window.isExposed)
-
-    def find(self, kind: str) -> dict[str, QQuickItem]:
-        """Return the visible items of a type by their text."""
-        found = (item for item in visible_items(self.window) if item.inherits(kind))
-        return {item.property("text"): item for item in found if item.property("text")}
-
-    def click(self, item: QQuickItem) -> None:
-        center = item.mapToScene(QPointF(item.width() / 2, item.height() / 2)).toPoint()
-        button, key = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
-        QTest.mouseClick(self.window, button, key, center)
-
-    def open(self, *path: str) -> dict[str, QQuickItem]:
-        """Open a menu, or a menu in a menu, and return the items of all open menus."""
-        for title in path:
-            before = self.find("QQuickMenuItem")
-            menus = self.find("QQuickMenuBarItem") | before
-            self.click(menus[title])
-            self.qtbot.waitUntil(lambda before=before: len(self.items()) > len(before))
-            # The items only get their positions with the next frame.
-            self.window.grabWindow()
-        return self.items()
-
-    def items(self) -> dict[str, QQuickItem]:
-        return self.find("QQuickMenuItem")
-
-    def close_menus(self) -> None:
-        while self.items():
-            QTest.keyClick(self.window, Key.Key_Escape)
-            self.qtbot.wait(20)
-
-    def choose(self, *path: str) -> None:
-        """Choose a command in the menus, and wait until they are closed."""
-        item = self.open(*path[:-1])[path[-1]]
-        assert item.isEnabled()
-        self.click(item)
-        self.qtbot.waitUntil(lambda: not self.items())
 
     def enabled(self) -> set[str]:
         """Return the available commands of all menus."""
@@ -177,7 +142,7 @@ def test_menus_show_the_shortcuts(menus: Menus) -> None:
     del shown["Quit"]
 
     assert {text: key for text, key in shown.items() if key} == {
-        "Open": "Ctrl+O",
+        "Open photos": "Ctrl+O",
         "Open folder": "Ctrl+Shift+O",
         "Export": "Ctrl+E",
         "Fit": "Ctrl+0",
@@ -265,7 +230,7 @@ def test_no_command_is_available_while_a_dialog_is_open(
     menus.choose(*path)
     menus.wait(title)
 
-    assert available_actions(menus) <= {"Quit", "Select All"}
+    assert available_actions(menus.window) <= {"Quit", "Select All"}
     for key in (Key.Key_1, Key.Key_O, Key.Key_E):
         QTest.keyClick(menus.window, key, CTRL)
     QTest.keyClick(menus.window, Key.Key_B)
@@ -274,16 +239,7 @@ def test_no_command_is_available_while_a_dialog_is_open(
 
     QTest.keyClick(menus.window, Key.Key_Escape)
     menus.wait(title, visible=False)
-    menus.qtbot.waitUntil(lambda: "Fit" in available_actions(menus))
-
-
-def available_actions(menus: Menus) -> set[str]:
-    """Return the enabled actions. macOS can choose them although a dialog is open."""
-    return {
-        action.property("text")
-        for action in menus.window.findChildren(QObject)
-        if action.inherits("QQuickAction") and action.property("enabled")
-    }
+    menus.qtbot.waitUntil(lambda: "Fit" in available_actions(menus.window))
 
 
 def open_file_dialogs(menus: Menus) -> list[QObject]:
@@ -297,14 +253,14 @@ def open_file_dialogs(menus: Menus) -> list[QObject]:
 
 # The file dialog that Qt draws without a display does not fit the macOS style.
 @pytest.mark.qt_log_ignore("current style does not support customization", extend=True)
-@pytest.mark.parametrize("command", ["Open", "Open folder"])
+@pytest.mark.parametrize("command", ["Open photos", "Open folder"])
 def test_file_dialogs_open_and_block_the_other_commands(menus: Menus, command: str) -> None:
     menus.choose("&File", command)
 
     menus.qtbot.waitUntil(lambda: len(open_file_dialogs(menus)) == 1)
-    assert available_actions(menus) <= {"Quit", "Select All"}
+    assert available_actions(menus.window) <= {"Quit", "Select All"}
     open_file_dialogs(menus)[0].setProperty("visible", False)
-    menus.qtbot.waitUntil(lambda: "Fit" in available_actions(menus))
+    menus.qtbot.waitUntil(lambda: "Fit" in available_actions(menus.window))
 
 
 def test_export_can_be_canceled_in_the_menu(
@@ -342,7 +298,7 @@ def test_model_is_offered_in_the_help_menu(
 
 
 def test_quit_closes_the_window(menus: Menus) -> None:
-    menus.click(menus.open("&File")["Quit"])
+    click(menus.window, menus.open("&File")["Quit"])
 
     menus.qtbot.waitUntil(lambda: not menus.window.isVisible())
 
@@ -350,5 +306,5 @@ def test_quit_closes_the_window(menus: Menus) -> None:
 def test_menu_bar_is_above_the_buttons(menus: Menus) -> None:
     bar = menus.find("QQuickMenuBarItem")
     assert set(bar) == {"&File", "&Edit", "&View", "&Help"}
-    top = find_button(menus.window, "Open").mapToScene(QPointF(0, 0)).y()
+    top = find_button(menus.window, "Open folder").mapToScene(QPointF(0, 0)).y()
     assert all(item.mapToScene(QPointF(0, item.height())).y() <= top for item in bar.values())

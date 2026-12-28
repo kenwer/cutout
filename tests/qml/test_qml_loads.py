@@ -14,22 +14,28 @@ from main_window import exporter_of, model_of
 from model_server import no_installer
 from PySide6.QtCore import QUrl
 from PySide6.QtQml import QQmlComponent, QQmlEngine
+from PySide6.QtQuick import QQuickItem
 from pytestqt.qtbot import QtBot
 
 from cutout.app import QML_DIR
-from cutout.viewmodels import BackgroundModel, SessionViewModel, ViewTransformModel
+from cutout.viewmodels import (
+    AppViewModel,
+    BackgroundModel,
+    SessionViewModel,
+    ViewTransformModel,
+)
 
 QML_FILES = sorted(QML_DIR.rglob("*.qml"))
 
 SESSION = SessionViewModel(FakeEngine, no_installer())
 EXPORTER = exporter_of(SESSION)
 MODEL = model_of(SESSION)
+KEY_TARGET = QQuickItem()
 LICENSE = {"source": "https://127.0.0.1", "markdown": "# License"}
 # Values for files whose root object has required properties, by file name.
 INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
     "AboutDialog.qml": {**LICENSE, "width": 400, "maximumHeight": 300},
     "ActionButton.qml": {"shortcutText": "Ctrl+A"},
-    "BackgroundButton.qml": {"model": BackgroundModel(), "choice": 0, "shortcutText": "B"},
     "ClearDialog.qml": {"count": 3, "width": 400},
     "CloseDialog.qml": {"width": 400},
     "ExistingFilesDialog.qml": {"exporter": EXPORTER, "width": 400},
@@ -43,6 +49,15 @@ INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
         "backgrounds": BackgroundModel(),
         "blocked": False,
     },
+    "MainToolBar.qml": {
+        "appModel": AppViewModel(),
+        "session": SESSION,
+        "backgrounds": BackgroundModel(),
+        "backgroundKey": "B",
+        "showsOriginal": False,
+        "blocked": False,
+        "keyTarget": KEY_TARGET,
+    },
     "ModelFlow.qml": {"model": MODEL, "blocked": False, "needsModel": True, **LICENSE},
     "ModelLicenseDialog.qml": {"markdown": "# License", "width": 400, "maximumHeight": 300},
     "ModelOfferDialog.qml": {"model": MODEL, "source": LICENSE["source"], "width": 400},
@@ -54,8 +69,11 @@ INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
         "background": 0,
         "showsOriginal": False,
     },
+    "PhotoList.qml": {"session": SESSION},
     "PhotoMessage.qml": {"session": SESSION},
+    "PhotoName.qml": {"name": "beetle.jpg", "maximumHeight": 60, "width": 300},
     "PhotoRow.qml": {"name": "beetle.jpg", "photoState": 0},
+    "StatusLine.qml": {"session": SESSION, "modelProblem": ""},
 }
 
 

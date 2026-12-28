@@ -9,6 +9,7 @@ ItemDelegate {
 
     required property string name
     required property int photoState
+    readonly property color textColor: highlighted ? palette.highlightedText : palette.text
     readonly property bool failed: photoState === PhotoListModel.Failed
     readonly property string status: {
         switch (photoState) {
@@ -25,26 +26,20 @@ ItemDelegate {
         }
     }
 
+    leftPadding: 10
     // The scroll bar covers the edge.
     rightPadding: 20
     Accessible.name: qsTr("%1, %2").arg(name).arg(status)
     Accessible.selected: highlighted
 
     background: Rectangle {
-        color: root.highlighted ? root.palette.mid : root.hovered ? root.palette.midlight : "transparent"
-
-        Rectangle {
-            width: 4
-            height: parent.height
-            visible: root.highlighted
-            color: root.palette.dark
-        }
+        color: root.highlighted ? root.palette.highlight : "transparent"
 
         Rectangle {
             anchors.fill: parent
             visible: root.visualFocus
             color: "transparent"
-            border.color: root.palette.highlight
+            border.color: root.highlighted ? root.palette.highlightedText : root.palette.highlight
             border.width: 2
         }
     }
@@ -57,12 +52,14 @@ ItemDelegate {
             text: root.name
             textFormat: Text.PlainText
             elide: Text.ElideMiddle
+            color: root.textColor
             Accessible.ignored: true
         }
 
         Label {
             text: root.failed ? qsTr("! %1").arg(root.status) : root.status
             font.bold: root.failed
+            color: root.textColor
             Accessible.ignored: true
         }
     }

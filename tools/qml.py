@@ -204,9 +204,9 @@ def screenshot() -> int:
         session.open(urls)
         wait(session, readyCount=1, failedCount=2, message=Message.Nothing)
         save(session, window, "ready")
-        press_button(window, "White")
+        choose_background(window, "White")
         save(session, window, "ready-white")
-        press_button(window, "Black")
+        choose_background(window, "Black")
         save(session, window, "ready-black")
         QTest.keyPress(window, Qt.Key.Key_O)
         save(session, window, "original")
@@ -215,7 +215,7 @@ def screenshot() -> int:
         window.resize(window.minimumSize())
         save(session, window, "small")
         window.resize(size)
-        press_button(window, "Checkered")
+        choose_background(window, "Checkerboard")
         session.select(paths.index(plate))
         wait(session, message=Message.NoCutout, hasImage=True)
         save(session, window, "no-object")
@@ -227,12 +227,12 @@ def screenshot() -> int:
         session.select(paths.index(wasp))
         wait(session, message=Message.Waiting)
         save(session, window, "waiting")
-        press_button(window, "Clear list")
+        trigger(window, "Clear list")
         save(session, window, "clear-list")
         engine.allow(len(paths))
         session.stop()
 
-        for name, size in {"model": (960, 640), "model-small": (560, 320)}.items():
+        for name, size in {"model": (960, 640), "model-small": (640, 400)}.items():
             with run_server() as server:
                 # The size of the real model, so that the dialogs show it
                 model = ModelVersion(server.url, MODEL.size, MODEL.sha256)
@@ -244,7 +244,7 @@ def screenshot() -> int:
                 session.open(urls)
                 wait(session, message=Message.ModelMissing)
                 save(session, window, f"{name}-missing")
-                press_button(window, "About")
+                trigger(window, "About")
                 save(session, window, f"{name}-about")
                 press_button(window, "Close")
                 press_button(window, "Get the model...")
@@ -264,7 +264,7 @@ def screenshot() -> int:
                 save(session, window, f"{name}-error")
                 session.stop()
 
-        for name, size in {"export": (960, 640), "export-small": (560, 320)}.items():
+        for name, size in {"export": (960, 640), "export-small": (640, 400)}.items():
             target = Path(folder) / f"Specimens of {name}"
             target.mkdir()
             (target / "beetle_cutout.png").touch()
@@ -325,6 +325,26 @@ def press_button(window: QObject, text: str) -> None:
             QMetaObject.invokeMethod(item, "click")
             return
     sys.exit(f"There is no button {text}")
+
+
+def trigger(window: QObject, text: str) -> None:
+    """Choose a command that is only in the menus, which macOS does not show in the window."""
+    from PySide6.QtCore import QMetaObject, QObject
+
+    for action in window.findChildren(QObject):
+        if action.inherits("QQuickAction") and action.property("text") == text:
+            QMetaObject.invokeMethod(action, "trigger")
+            return
+    sys.exit(f"There is no command {text}")
+
+
+def choose_background(window: QObject, name: str) -> None:
+    """Choose a background by the name of its Choice."""
+    from cutout.viewmodels import BackgroundModel
+
+    model = window.findChild(BackgroundModel)
+    assert model
+    model.setProperty("current", BackgroundModel.Choice[name].value)
 
 
 def draw_beetle(path: Path) -> None:

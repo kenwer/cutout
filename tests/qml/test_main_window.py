@@ -9,12 +9,20 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from itertools import pairwise
+from math import ceil
 from pathlib import Path
 
 import numpy as np
 import pytest
 from fake_engine import FakeEngine, PausedEngine
-from main_window import open_dialogs
+from main_window import (
+    MenuBar,
+    background_box,
+    choose_background,
+    open_backgrounds,
+    open_dialogs,
+)
 from model_server import no_installer
 from PySide6.QtCore import (
     QCoreApplication,
@@ -26,6 +34,7 @@ from PySide6.QtCore import (
     QPoint,
     QPointF,
     QRect,
+    QRectF,
     Qt,
     QUrl,
 )
@@ -33,6 +42,7 @@ from PySide6.QtGui import (
     QColor,
     QDragEnterEvent,
     QDropEvent,
+    QGuiApplication,
     QImage,
     QInputDevice,
     QKeyEvent,
@@ -41,7 +51,7 @@ from PySide6.QtGui import (
     QWheelEvent,
     QWindow,
 )
-from PySide6.QtQml import QQmlProperty, qmlContext
+from PySide6.QtQml import QQmlExpression, QQmlProperty, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
@@ -53,7 +63,7 @@ from cutout.core.tiles import MAX_TILE_SIDE
 from cutout.viewmodels import SessionViewModel, ViewTransformModel
 
 Message = SessionViewModel.Message
-POINTER = QPointF(300, 200)
+POINTER = QPointF(500, 250)
 NO_BUTTON = Qt.MouseButton.NoButton
 NO_KEY = Qt.KeyboardModifier.NoModifier
 # Larger than the limit of every graphics card, which is 32768 on the best ones
@@ -334,8 +344,12 @@ def visible_texts(main: Main) -> list[str]:
 
 
 def visible_items(main: Main) -> Iterator[QQuickItem]:
-    """Yield all items, also the rows of the list, which are not children in the sense of Qt."""
-    items = [main.window.contentItem()]
+    return items_in(main.window.contentItem())
+
+
+def items_in(root: QQuickItem) -> Iterator[QQuickItem]:
+    """Yield all visible items, also the rows of a list, which are not children for Qt."""
+    items = [root]
     while items:
         item = items.pop()
         if item.isVisible():
@@ -387,11 +401,10 @@ def current(main: Main) -> int:
     return row
 
 
-@pytest.mark.parametrize("focus", ["", "Open", "Clear list", "0.png"])
-def test_up_and_down_change_the_photo_wherever_the_focus_is(three: Main, focus: str) -> None:
-    for item in visible_items(three):
-        if focus and focus in (item.property("text"), item.property("name")):
-            item.forceActiveFocus()
+@pytest.mark.parametrize("focused", ["", "Open folder", "Checkered", "0.png"])
+def test_up_and_down_change_the_photo_wherever_the_focus_is(three: Main, focused: str) -> None:
+    if focused:
+        focus(three, focused)
 
     visited: list[int] = []
     for key in (Qt.Key.Key_Down, Qt.Key.Key_Down, Qt.Key.Key_Down, Qt.Key.Key_Up):
@@ -413,7 +426,7 @@ def test_a_click_changes_the_photo(three: Main) -> None:
 
 
 def test_clear_list_asks_first(qtbot: QtBot, three: Main) -> None:
-    click_button(three, "Clear list")
+    MenuBar(qtbot, three.window).choose("&Edit", "Clear list")
     qtbot.waitUntil(lambda: "Clear the list?" in visible_texts(three))
     # The keys belong to the dialog now.
     QTest.keyClick(three.window, Qt.Key.Key_Down)
@@ -424,12 +437,12 @@ def test_clear_list_asks_first(qtbot: QtBot, three: Main) -> None:
     qtbot.waitUntil(lambda: "Clear the list?" not in visible_texts(three))
     assert three.session.property("count") == 3
 
-    click_button(three, "Clear list")
+    MenuBar(qtbot, three.window).choose("&Edit", "Clear list")
     qtbot.waitUntil(lambda: "Clear the list?" in visible_texts(three))
     QTest.keyClick(three.window, Qt.Key.Key_Backtab)
     QTest.keyClick(three.window, Qt.Key.Key_Return)
     wait_for(qtbot, three, count=0, hasImage=False)
-    assert "Drop photos or a folder here, or open them." in visible_texts(three)
+    assert "Drop photos or a folder here, or open them in the File menu." in visible_texts(three)
     assert rows(three) == {}
 
 
@@ -458,6 +471,7 @@ BACKGROUNDS = {
     "Black": {(0, 0, 0)},
 }
 RED = (255, 0, 0)
+EXPORT_TITLE = "Export all cutouts as PNG"
 
 
 def write_dot(path: Path) -> Path:
@@ -487,8 +501,7 @@ def photo_colors(main: Main) -> dict[tuple[int, int], tuple[int, int, int]]:
 
 
 def chosen_background(main: Main) -> str:
-    (name,) = (name for name in BACKGROUNDS if find_button(main, name).property("checked"))
-    return name
+    return background_box(main.window).property("displayText")
 
 
 def background_of(main: Main) -> str:
@@ -506,11 +519,11 @@ def shows_original(main: Main) -> bool:
     return set(colors.values()) == {(0, 0, 255)}
 
 
-def test_background_is_chosen_with_buttons_and_a_key(qtbot: QtBot, dots: Main) -> None:
+def test_background_is_chosen_in_the_list_and_with_a_key(qtbot: QtBot, dots: Main) -> None:
     assert background_of(dots) == "Checkered"
     with qtbot.assertNotEmitted(dots.session.imageChanged):
         for name in ("Black", "White", "Checkered"):
-            click_button(dots, name)
+            choose_background(qtbot, dots.window, name)
             assert background_of(dots) == name
 
         visited: list[str] = []
@@ -527,7 +540,7 @@ def test_view_and_background_stay_for_the_next_photo(
     paths = [write_photo(tmp_path / f"{number}.png", 3000, 2000) for number in range(2)]
     main.session.open(urls([*paths, write_photo(tmp_path / "2.png", 2000, 3000)]))
     wait_for(qtbot, main, hasCutout=True)
-    click_button(main, "Black")
+    choose_background(qtbot, main.window, "Black")
     press(main, Qt.Key.Key_1)
     scroll(main, QPoint(), QPoint(0, 120))
     scroll(main, QPoint(-30, 20), QPoint(-60, 40))
@@ -551,14 +564,14 @@ def focus(main: Main, name: str) -> None:
     (item,) = (
         item
         for item in visible_items(main)
-        if name in (item.property("text"), item.property("name"))
-        and item.inherits("QQuickAbstractButton")
+        if (item.inherits("QQuickAbstractButton") or item.inherits("QQuickComboBox"))
+        and name in (item.property(key) for key in ("text", "name", "displayText"))
     )
     item.forceActiveFocus()
     assert item.hasActiveFocus()
 
 
-@pytest.mark.parametrize("focused", ["", "Open", "0.png", "White", "Show original"])
+@pytest.mark.parametrize("focused", ["", "Open folder", "0.png", "Checkered", "Show original"])
 def test_original_is_shown_while_the_key_is_held(dots: Main, focused: str) -> None:
     if focused:
         focus(dots, focused)
@@ -639,9 +652,8 @@ def test_original_disappears_when_the_window_loses_the_focus(
 @pytest.mark.parametrize("how", ["key", "button"])
 def test_keys_belong_to_an_open_dialog(qtbot: QtBot, dots: Main, how: str) -> None:
     hold(dots, how)
-    focus(dots, "Clear list")
-    QTest.keyClick(dots.window, Qt.Key.Key_Space)
-    qtbot.waitUntil(lambda: "Clear the list?" in visible_texts(dots))
+    press(dots, Qt.Key.Key_E)
+    qtbot.waitUntil(lambda: EXPORT_TITLE in visible_texts(dots))
     assert not root_shows_original(dots)
 
     release(dots, how)
@@ -649,7 +661,7 @@ def test_keys_belong_to_an_open_dialog(qtbot: QtBot, dots: Main, how: str) -> No
     QTest.keyPress(dots.window, Qt.Key.Key_O)
     assert not root_shows_original(dots)
     QTest.keyClick(dots.window, Qt.Key.Key_Escape)
-    qtbot.waitUntil(lambda: "Clear the list?" not in visible_texts(dots))
+    qtbot.waitUntil(lambda: EXPORT_TITLE not in visible_texts(dots))
     assert background_of(dots) == "Checkered"
     assert not shows_original(dots)
 
@@ -719,14 +731,18 @@ def area_ratio(main: Main) -> float:
 
 def test_shortcuts_are_shown(dots: Main) -> None:
     assert tooltip(dots, "Show original") == "Show original (hold O)"
-    assert {tooltip(dots, name) for name in BACKGROUNDS} == {"Next background (B)"}
+    assert tooltip(dots, "Open folder").startswith("Open folder (")
+    assert tooltip_of(background_box(dots.window)) == "Next background (B)"
 
 
-def tooltip(main: Main, text: str) -> object:
-    button = find_button(main, text)
-    context = qmlContext(button)
+def tooltip(main: Main, text: str) -> str:
+    return tooltip_of(find_button(main, text))
+
+
+def tooltip_of(item: QQuickItem) -> str:
+    context = qmlContext(item)
     assert context
-    return QQmlProperty(button, "ToolTip.text", context).read()
+    return str(QQmlProperty(item, "ToolTip.text", context).read())
 
 
 class SoftEngine:
@@ -769,9 +785,9 @@ def test_soft_edges_have_no_fringe(
         colors = [color(shown, start + x, round(middle * ratio)) for x in range(40)]
         return np.array(colors, int)
 
-    click_button(main, "White")
+    choose_background(qtbot, main.window, "White")
     on_white = row()
-    click_button(main, "Black")
+    choose_background(qtbot, main.window, "Black")
     on_black = row()
 
     # 128 of 255 is the opacity: 200 * 128 / 255 = 100, and white shines through with 127.
@@ -833,14 +849,14 @@ def test_open_folder_adds_its_photos(qtbot: QtBot, main: Main, tmp_path: Path) -
 
 @pytest.mark.qt_log_ignore("quickimpl/qml/SideBar.qml.*does not support customization", extend=True)
 @pytest.mark.parametrize(
-    ("button", "kind", "selection"),
+    ("command", "kind", "selection"),
     [
-        ("Open", "QQuickFileDialog", "selectedFile"),
+        ("Open photos", "QQuickFileDialog", "selectedFile"),
         ("Open folder", "QQuickFolderDialog", "selectedFolder"),
     ],
 )
 def test_dialogs_start_at_the_last_photos(
-    qtbot: QtBot, main: Main, tmp_path: Path, button: str, kind: str, selection: str
+    qtbot: QtBot, main: Main, tmp_path: Path, command: str, kind: str, selection: str
 ) -> None:
     folders = [tmp_path / name for name in ("first", "second")]
     photos: list[Path] = []
@@ -849,7 +865,7 @@ def test_dialogs_start_at_the_last_photos(
         photos.append(write_photo(folder / "a.png", 30, 20))
 
     def open_dialog() -> QObject:
-        click_button(main, button)
+        MenuBar(qtbot, main.window).choose("&File", command)
         qtbot.waitUntil(lambda: bool(open_dialogs(main.window, kind)))
         (dialog,) = open_dialogs(main.window, kind)
         return dialog
@@ -857,7 +873,7 @@ def test_dialogs_start_at_the_last_photos(
     main.session.open(urls(photos[:1]))
     dialog = open_dialog()
     assert dialog.property("currentFolder") == QUrl.fromLocalFile(folders[0])
-    chosen = photos[0] if button == "Open" else folders[0]
+    chosen = photos[0] if command == "Open photos" else folders[0]
     dialog.setProperty(selection, QUrl.fromLocalFile(chosen))
     QMetaObject.invokeMethod(dialog, "accept")
     qtbot.waitUntil(lambda: not open_dialogs(main.window, kind))
@@ -867,14 +883,208 @@ def test_dialogs_start_at_the_last_photos(
     assert open_dialog().property("currentFolder") == QUrl.fromLocalFile(folders[1])
 
 
-def test_buttons_fit_in_the_smallest_window(qtbot: QtBot, main: Main) -> None:
+def rectangle(item: QQuickItem) -> QRectF:
+    """Return the place of an item in the window."""
+    # Not boundingRect, which is only the place of the letters for a text
+    return item.mapRectToScene(QRectF(0, 0, item.width(), item.height()))
+
+
+def menu_bar_height(main: Main) -> float:
+    (bar,) = (item for item in visible_items(main) if item.inherits("QQuickMenuBar"))
+    return bar.height()
+
+
+def current_style() -> str:
+    return os.environ.get("QT_QUICK_CONTROLS_STYLE", "")
+
+
+def test_controls_fit_in_the_smallest_window(
+    qtbot: QtBot, open_window: OpenWindow, tmp_path: Path
+) -> None:
+    main = open_window(FakeEngine)
+    size = main.window.minimumSize()
+    assert (size.width(), size.height()) == (640, 400)
+    main.window.resize(size)
+    (tmp_path / "1.jpg").touch()
+    main.session.open(urls([write_photo(tmp_path / "0.png", 90, 60), tmp_path / "1.jpg"]))
+    wait_for(qtbot, main, readyCount=1, failedCount=1, hasCutout=True)
+    main.window.grabWindow()
+
+    names = ["Open folder", "Show original", "Fit", "100%", "Export"]
+    buttons = [find_button(main, name) for name in names]
+    controls = [buttons[0], background_box(main.window), *buttons[1:]]
+    (bar,) = (item for item in visible_items(main) if item.inherits("QQuickToolBar"))
+    places = [rectangle(item) for item in controls]
+    assert places[0].left() >= 0
+    assert places[-1].right() <= size.width()
+    assert all(left.right() <= right.left() for left, right in pairwise(places))
+    assert all(rectangle(bar).contains(place) for place in places)
+    for button in buttons:
+        text = button.property("implicitContentWidth")
+        assert button.property("availableWidth") >= text
+    assert rectangle(find_button(main, "1 failed")).bottom() <= size.height()
+    assert [button.property("highlighted") for button in buttons] == [False] * 4 + [True]
+
+    # The menu bar is only in the window because there is no display, except on Windows and Linux.
+    height = main.view.property("viewport").height()
+    if current_style() == "FluentWinUI3":
+        # Its menu bar and toolbar are high. On a real screen this has to be looked at.
+        assert height >= 200
+    elif current_style() == "Fusion":
+        assert height >= 240
+    else:
+        assert height + menu_bar_height(main) >= 240
+
+
+@pytest.mark.parametrize("style", ["Fusion", "FluentWinUI3"])
+def test_controls_fit_with_the_styles_of_other_systems(style: str) -> None:
+    result = run_again("controls_fit_in_the_smallest", QT_QUICK_CONTROLS_STYLE=style)
+    assert result.returncode == 0, result.stdout
+
+
+def run_again(test: str, **environment: str) -> subprocess.CompletedProcess[str]:
+    """Run a test of this file in another process, for what Qt only reads at the start."""
+    command = [sys.executable, "-m", "pytest", __file__, "-q", "-k", test]
+    return subprocess.run(
+        command,
+        env={**os.environ, **environment},
+        capture_output=True,
+        text=True,
+        timeout=100,
+    )
+
+
+def drag_border(main: Main, distance: int) -> None:
+    """Move the border between the list and the photo."""
+    border = main.view.property("viewport").topLeft().toPoint() + QPoint(-1, 100)
+    button = Qt.MouseButton.LeftButton
+    QTest.mousePress(main.window, button, NO_KEY, border)
+    for step in range(1, 11):
+        QTest.mouseMove(main.window, border + QPoint(distance * step // 10, 0))
+    QTest.mouseRelease(main.window, button, NO_KEY, border + QPoint(distance, 0))
+
+
+def test_border_between_list_and_photo_can_be_moved(qtbot: QtBot, three: Main) -> None:
+    def photo_left() -> float:
+        return three.view.property("viewport").x()
+
+    before = photo_left()
+    drag_border(three, 100)
+    qtbot.waitUntil(lambda: photo_left() == pytest.approx(before + 100, abs=3))
+    moved = photo_left()
+    QTest.keyClick(three.window, Qt.Key.Key_Down)
+    assert current(three) == 1
+
+    # The list keeps its width in another window size, but it leaves space for the photo.
+    three.window.resize(1200, 700)
+    qtbot.waitUntil(lambda: three.view.property("viewport").right() == 1200)
+    assert photo_left() == moved
+    drag_border(three, 700)
+    three.window.resize(three.window.minimumSize())
+    qtbot.waitUntil(lambda: three.view.property("viewport").right() == 640)
+    assert three.view.property("viewport").width() == 300
+
+
+def name_above_photo(main: Main) -> QQuickItem:
+    """Return the only text above the photo."""
+    photo = main.view.property("viewport")
+    (name,) = (
+        item
+        for item in visible_items(main)
+        if item.inherits("QQuickLabel") and rectangle(item).left() == photo.left()
+        if rectangle(item).bottom() == photo.top()
+    )
+    return name
+
+
+LONG = "Epinephelidae_Epinephelus_merra_NiMic_IDN-Bangka-LHG_2026-10-01_09-24-31_dive_NKM"
+
+
+@pytest.mark.parametrize("size", [(640, 400), (960, 640)])
+def test_full_name_of_the_current_photo_is_above_it(
+    qtbot: QtBot, main: Main, tmp_path: Path, size: tuple[int, int]
+) -> None:
+    # As on macOS, where the menu bar takes no height in the window
+    main.window.resize(size[0], size[1] + round(menu_bar_height(main)))
+    names = ["a.png", "<b>b<b>.png", f"{LONG}07065.png", f"{LONG}07066.png"]
+    main.session.open(urls([write_photo(tmp_path / name, 30, 20) for name in names]))
+
+    for index, name in enumerate(names):
+        main.session.select(index)
+        wait_for(qtbot, main, hasImage=True, currentName=name)
+        main.window.grabWindow()
+        label = name_above_photo(main)
+        assert label.property("text") == name
+        context = qmlContext(label)
+        assert context
+        is_plain = QQmlExpression(context, label, "textFormat === Text.PlainText")
+        assert is_plain.evaluate() == (True, False)
+        assert label.property("contentWidth") <= label.width()
+    assert name_above_photo(main).property("lineCount") > 1
+
+
+def test_an_extremely_long_name_leaves_space_for_the_photo(
+    qtbot: QtBot, main: Main, tmp_path: Path
+) -> None:
     main.window.resize(main.window.minimumSize())
-    export = find_button(main, "Export")
+    name = "a" * 120 + "b" * 120 + "_1.png"
+    open_photo(qtbot, main, write_photo(tmp_path / name, 30, 20))
+    main.window.grabWindow()
 
-    def right_end() -> float:
-        return export.mapToScene(export.boundingRect().topRight()).x()
+    label = name_above_photo(main)
+    assert label.property("lineCount") <= 3
+    shown = label.property("text")
+    assert shown.startswith("aaa")
+    assert shown.endswith("bbb_1.png")
 
-    qtbot.waitUntil(lambda: right_end() <= main.window.minimumWidth())
+    QTest.mouseMove(main.window, rectangle(label).center().toPoint())
+    qtbot.waitUntil(lambda: name in visible_texts(main))
+
+
+def test_selected_row_and_photo_area_have_their_colors(
+    qtbot: QtBot, main: Main, tmp_path: Path
+) -> None:
+    (tmp_path / "0.jpg").touch()
+    main.session.open(urls([tmp_path / "0.jpg", tmp_path / "1.jpg"]))
+    wait_for(qtbot, main, failedCount=2)
+    shown = main.window.grabWindow()
+    ratio = main.window.effectiveDevicePixelRatio()
+
+    def pixel(place: QRectF) -> str:
+        return shown.pixelColor(((place.topLeft() + QPointF(3, 3)) * ratio).toPoint()).name()
+
+    list_items = [item for item in visible_items(main) if item.property("photoState") is not None]
+    assert len(list_items) == 2
+    for row in list_items:
+        selected = row.property("highlighted")
+        assert selected is (row.property("name") == "0.jpg")
+        context = qmlContext(row)
+        assert context
+        background, text = (
+            QQmlProperty(row, f"palette.{role}", context).read().name()
+            for role in (("highlight", "highlightedText") if selected else ("base", "text"))
+        )
+        assert pixel(rectangle(row)) == background
+        labels = [item for item in items_in(row) if item.inherits("QQuickLabel")]
+        assert [item.property("color").name() for item in labels] == [text, text]
+    # A display is needed to try the dark mode.
+    dark = QGuiApplication.styleHints().colorScheme() is Qt.ColorScheme.Dark
+    assert pixel(main.view.property("viewport")) == ("#4a4a4a" if dark else "#b4b4b4")
+
+
+def test_open_list_of_backgrounds_has_the_keys(qtbot: QtBot, three: Main) -> None:
+    items = open_backgrounds(qtbot, three.window)
+    assert set(items) == set(BACKGROUNDS)
+
+    QTest.keyClick(three.window, Qt.Key.Key_Down)
+    assert current(three) == 0
+    QTest.keyClick(three.window, Qt.Key.Key_Return)
+    assert chosen_background(three) == "White"
+
+    # Then they belong to the photos again.
+    QTest.keyClick(three.window, Qt.Key.Key_Down)
+    assert current(three) == 1
+    assert chosen_background(three) == "White"
 
 
 def test_long_list_only_creates_the_visible_rows(main: Main) -> None:
@@ -907,7 +1117,8 @@ def test_actual_size_is_exact_beyond_the_texture_limit(
 
     image = main.window.grabWindow()
 
-    left = round(main.view.property("viewport").x() * ratio)
+    # The first pixel that the photo covers completely
+    left = ceil(main.view.property("viewport").x() * ratio)
     first, top = main.photo_point(QPointF(left / ratio, 0))
     first, top = round(first), round(-top)
     width = image.width() - left
@@ -920,15 +1131,7 @@ def test_actual_size_is_exact_beyond_the_texture_limit(
 
 @pytest.mark.parametrize("scale", ["1.5", "2"])
 def test_actual_size_is_exact_on_a_high_dpi_screen(scale: str) -> None:
-    command = [sys.executable, "-m", "pytest", __file__, "-q", "-k", "beyond_the_texture_limit"]
-    # Qt only reads the scale when the application starts.
-    result = subprocess.run(
-        command,
-        env={**os.environ, "QT_SCALE_FACTOR": scale},
-        capture_output=True,
-        text=True,
-        timeout=100,
-    )
+    result = run_again("beyond_the_texture_limit", QT_SCALE_FACTOR=scale)
     assert result.returncode == 0, result.stdout
 
 

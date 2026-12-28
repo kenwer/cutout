@@ -25,8 +25,8 @@ ApplicationWindow {
 
     width: 960
     height: 640
-    minimumWidth: 560
-    minimumHeight: 320
+    minimumWidth: 640
+    minimumHeight: 400
     visible: true
     title: app.title
     menuBar: MainMenu {
@@ -68,7 +68,7 @@ ApplicationWindow {
     Action {
         id: openAction
 
-        text: qsTr("Open")
+        text: qsTr("Open photos")
         shortcut: "Ctrl+O"
         enabled: !root.dialogIsOpen
         onTriggered: openDialog.open()
@@ -216,6 +216,8 @@ ApplicationWindow {
 
     // Gets the keys that the focused control does not use. A Shortcut would not report the release.
     FocusScope {
+        id: keyScope
+
         anchors.fill: parent
         focus: true
         // Also false while another window is active
@@ -238,71 +240,64 @@ ApplicationWindow {
             anchors.fill: parent
             spacing: 0
 
-            RowLayout {
-                Layout.margins: 8
-
-                ActionButton {
-                    action: openAction
-                    shortcutText: app.shortcutText(openAction.shortcut)
-                }
-
-                ActionButton {
-                    action: openFolderAction
-                    shortcutText: app.shortcutText(openFolderAction.shortcut)
-                }
-
-                Button {
-                    action: clearAction
-                }
-
-                Item {
-                    Layout.fillWidth: true
-                }
-
-                Button {
-                    action: aboutAction
-                }
-
-                ActionButton {
-                    action: exportFlow.action
-                    shortcutText: app.shortcutText(exportFlow.action.shortcut)
-                }
+            // In the scope and not the header of the window, so that its controls pass the key O on
+            MainToolBar {
+                Layout.fillWidth: true
+                appModel: app
+                session: root.session
+                backgrounds: backgroundModel
+                openFolder: openFolderAction
+                fit: fitAction
+                actualSize: actualSizeAction
+                exportAll: exportFlow.action
+                backgroundKey: app.shortcutText(backgroundShortcut.sequence)
+                showsOriginal: root.showsOriginal
+                blocked: root.dialogIsOpen
+                keyTarget: keyScope
+                onOriginalHeld: root.holdsOriginal = true
+                onOriginalReleased: root.releaseOriginal()
             }
 
-            RowLayout {
-                spacing: 0
+            SplitView {
+                id: splitView
 
-                ListView {
+                readonly property real photoMinimumWidth: 300
+
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                // The width that the user chose no longer depends on the window.
+                onResizingChanged: {
+                    if (resizing)
+                        photoList.SplitView.preferredWidth = photoList.width;
+                }
+
+                PhotoList {
                     id: photoList
 
-                    Layout.preferredWidth: Math.min(260, root.width * 0.4)
-                    Layout.fillHeight: true
-                    clip: true
-                    model: root.session.photos
-                    currentIndex: root.session.currentIndex
-                    keyNavigationEnabled: false
-                    highlightMoveDuration: 0
-                    boundsBehavior: Flickable.StopAtBounds
-                    Accessible.role: Accessible.List
-                    Accessible.name: qsTr("Photos")
-                    ScrollBar.vertical: ScrollBar {}
-
-                    delegate: PhotoRow {
-                        required property int index
-
-                        width: ListView.view.width
-                        highlighted: ListView.isCurrentItem
-                        onClicked: root.session.select(index)
-                    }
+                    SplitView.preferredWidth: Math.round(Math.min(380, root.width * 0.33))
+                    SplitView.minimumWidth: 150
+                    SplitView.maximumWidth: splitView.width - splitView.photoMinimumWidth
+                    session: root.session
                 }
 
                 ColumnLayout {
+                    SplitView.fillWidth: true
+                    SplitView.minimumWidth: splitView.photoMinimumWidth
                     spacing: 0
 
+                    PhotoName {
+                        Layout.fillWidth: true
+                        visible: root.session.count > 0
+                        name: root.session.currentName
+                        // The rest is for the photo.
+                        maximumHeight: splitView.height - 240
+                    }
+
+                    // Neutral, because a color would change how the edge of a cutout looks
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        color: root.palette.mid
+                        color: Application.styleHints.colorScheme === Qt.Dark ? "#4a4a4a" : "#b4b4b4"
 
                         PhotoCanvas {
                             anchors.fill: parent
@@ -327,164 +322,15 @@ ApplicationWindow {
                             onModelRequested: modelFlow.offerAction.trigger()
                         }
                     }
-
-                    // The background and the view, below each other in a small window
-                    GridLayout {
-                        id: viewBar
-
-                        Layout.fillWidth: true
-                        Layout.margins: 8
-                        columns: backgroundLabel.implicitWidth + backgroundButtons.implicitWidth + viewButtons.implicitWidth + 2 * columnSpacing <= width ? 3 : 1
-
-                        Label {
-                            id: backgroundLabel
-
-                            visible: viewBar.columns > 1
-                            text: qsTr("Background")
-                            Accessible.ignored: true
-                        }
-
-                        RowLayout {
-                            id: backgroundButtons
-
-                            BackgroundButton {
-                                text: qsTr("Checkered")
-                                choice: BackgroundModel.Checkerboard
-                                model: backgroundModel
-                                shortcutText: app.shortcutText(backgroundShortcut.sequence)
-                            }
-
-                            BackgroundButton {
-                                text: qsTr("White")
-                                choice: BackgroundModel.White
-                                model: backgroundModel
-                                shortcutText: app.shortcutText(backgroundShortcut.sequence)
-                            }
-
-                            BackgroundButton {
-                                text: qsTr("Black")
-                                choice: BackgroundModel.Black
-                                model: backgroundModel
-                                shortcutText: app.shortcutText(backgroundShortcut.sequence)
-                            }
-
-                            Item {
-                                Layout.fillWidth: true
-                            }
-                        }
-
-                        RowLayout {
-                            id: viewButtons
-
-                            Layout.alignment: Qt.AlignRight
-
-                            ActionButton {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
-                                Layout.minimumWidth: implicitContentWidth + leftPadding + rightPadding
-                                text: qsTr("Show original")
-                                shortcutText: qsTr("hold %1").arg(app.shortcutText("O"))
-                                // It stays enabled while it is held, also if the next photo has no cutout.
-                                enabled: root.session.hasCutout || root.showsOriginal
-                                down: root.showsOriginal
-                                onPressedChanged: {
-                                    if (pressed)
-                                        root.holdsOriginal = true;
-                                    else
-                                        root.releaseOriginal();
-                                }
-                            }
-
-                            ActionButton {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
-                                Layout.minimumWidth: implicitContentWidth + leftPadding + rightPadding
-                                action: fitAction
-                                shortcutText: app.shortcutText(fitAction.shortcut)
-                            }
-
-                            ActionButton {
-                                Layout.fillWidth: true
-                                Layout.maximumWidth: implicitWidth
-                                Layout.minimumWidth: implicitContentWidth + leftPadding + rightPadding
-                                action: actualSizeAction
-                                shortcutText: app.shortcutText(actualSizeAction.shortcut)
-                            }
-                        }
-                    }
                 }
             }
 
-            // The progress goes below the photos in a small window
-            GridLayout {
-                id: statusLine
-
+            StatusLine {
                 Layout.fillWidth: true
                 Layout.margins: 8
-                columns: photoStatus.implicitWidth + columnSpacing + Math.max(exportStatus.implicitWidth, modelStatus.implicitWidth) <= width ? 2 : 1
-
-                RowLayout {
-                    id: photoStatus
-
-                    Layout.fillWidth: true
-                    Layout.minimumHeight: nextFailedButton.implicitHeight
-
-                    Label {
-                        text: root.session.count ? qsTr("%1 of %2 ready").arg(root.session.readyCount).arg(root.session.count) : qsTr("No photos")
-                    }
-
-                    Button {
-                        id: nextFailedButton
-
-                        action: nextFailedAction
-                        text: qsTr("%1 failed").arg(root.session.failedCount)
-                        visible: root.session.failedCount > 0
-                        Accessible.description: qsTr("Go to the next failed photo")
-                        ToolTip.visible: hovered || visualFocus
-                        ToolTip.delay: Application.styleHints.mousePressAndHoldInterval
-                        ToolTip.text: qsTr("Go to the next failed photo")
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        elide: Text.ElideRight
-                        visible: text !== ""
-                        text: {
-                            const parts = [];
-                            if (root.session.addedCount > 0)
-                                parts.push(qsTr("Added: %1").arg(root.session.addedCount));
-                            if (root.session.knownCount > 0)
-                                parts.push(qsTr("Already in the list: %1").arg(root.session.knownCount));
-                            if (root.session.emptyFolderCount > 0)
-                                parts.push(qsTr("Folders without readable photos: %1").arg(root.session.emptyFolderCount));
-                            if (root.session.refusedCount > 0)
-                                parts.push(qsTr("Not opened, because they are not files on this computer: %1").arg(root.session.refusedCount));
-                            return parts.join(". ");
-                        }
-                    }
-
-                    Label {
-                        Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignRight
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                        // Stays visible when it is empty, because it fills the line
-                        text: photoMessage.omitsModelProblem ? qsTr("! %1").arg(root.session.modelProblem) : ""
-                    }
-                }
-
-                ExportStatus {
-                    id: exportStatus
-
-                    exporter: root.session.exporter
-                }
-
-                // Never at the same time as an export, which needs the model
-                ModelStatus {
-                    id: modelStatus
-
-                    model: root.session.model
-                }
+                session: root.session
+                nextFailed: nextFailedAction
+                modelProblem: photoMessage.omitsModelProblem ? root.session.modelProblem : ""
             }
         }
     }
