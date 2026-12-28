@@ -344,6 +344,28 @@ def test_about_names_the_model_and_its_license(setup: Setup) -> None:
     setup.wait("Close", visible=False)
 
 
+def test_about_scrolls_without_a_click_and_a_click_shows_no_frame(setup: Setup) -> None:
+    MenuBar(setup.qtbot, setup.window).choose("&Help", "About")
+    setup.wait("Close")
+    (area,) = (item for item in visible_items(setup.window) if item.inherits("QQuickTextEdit"))
+    view = area.parentItem().parentItem()
+    text = view.parentItem()
+    setup.qtbot.waitUntil(lambda: view.height() > 0)
+    assert setup.window.activeFocusItem().property("text") == "Close"
+
+    setup.press(Key.Key_Down)
+    assert view.property("contentY") > 0
+
+    center = text.mapToScene(text.boundingRect().center()).toPoint()
+    button, no_key = Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier
+    QTest.mouseClick(setup.window, button, no_key, center)
+    assert area.hasActiveFocus()
+    assert not text.property("showsFocus")
+    # Space is still for the button.
+    setup.press(Key.Key_Tab, Key.Key_Space)
+    setup.wait("Close", visible=False)
+
+
 def test_the_progress_fits_into_a_small_window(setup: Setup) -> None:
     setup.window.resize(setup.window.minimumSize())
     setup.server.go_on.clear()

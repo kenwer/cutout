@@ -47,7 +47,7 @@ ToolBar {
             enabled: !root.blocked && root.session.count > 0
             onActivated: index => root.backgrounds.current = index
             Keys.forwardTo: root.keyTarget
-            // Its open list needs keys that are also shortcuts. On macOS the menu bar would get them.
+            // While its list is open, the keys do not reach the shortcuts and the menu bar of macOS.
             Keys.onShortcutOverride: event => event.accepted = popup.visible
             Accessible.name: qsTr("Background")
             Accessible.description: ToolTip.text
@@ -86,7 +86,8 @@ ToolBar {
 
         ActionButton {
             action: root.exportAll
-            highlighted: true
+            // The macOS style can draw it blue although it is disabled.
+            highlighted: enabled
             shortcutText: root.appModel.shortcutText(root.exportAll.shortcut)
         }
     }

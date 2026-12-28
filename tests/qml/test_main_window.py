@@ -935,6 +935,10 @@ def test_controls_fit_in_the_smallest_window(
     else:
         assert height + menu_bar_height(main) >= 240
 
+    main.session.clear()
+    assert not buttons[-1].isEnabled()
+    assert not buttons[-1].property("highlighted")
+
 
 @pytest.mark.parametrize("style", ["Fusion", "FluentWinUI3"])
 def test_controls_fit_with_the_styles_of_other_systems(style: str) -> None:

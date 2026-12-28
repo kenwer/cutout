@@ -99,12 +99,10 @@ ApplicationWindow {
         onTriggered: aboutDialog.open()
     }
 
-    // The keys work wherever the focus is, so the list itself does not handle them.
     Action {
         id: previousPhotoAction
 
-        text: qsTr("Previous photo")
-        shortcut: "Up"
+        text: qsTr("Previous photo (%1)").arg(app.shortcutText(previousPhotoShortcut.sequence))
         enabled: !root.dialogIsOpen && root.session.count > 0
         onTriggered: root.session.step(-1)
     }
@@ -112,10 +110,26 @@ ApplicationWindow {
     Action {
         id: nextPhotoAction
 
-        text: qsTr("Next photo")
-        shortcut: "Down"
+        text: qsTr("Next photo (%1)").arg(app.shortcutText(nextPhotoShortcut.sequence))
         enabled: !root.dialogIsOpen && root.session.count > 0
         onTriggered: root.session.step(1)
+    }
+
+    // The keys work wherever the focus is, so the list itself does not handle them. They are not in the
+    // actions, because the menu bar of macOS keeps the keys of its commands from dialogs, even if the
+    // commands are disabled.
+    Shortcut {
+        id: previousPhotoShortcut
+
+        sequence: "Up"
+        onActivated: previousPhotoAction.trigger()
+    }
+
+    Shortcut {
+        id: nextPhotoShortcut
+
+        sequence: "Down"
+        onActivated: nextPhotoAction.trigger()
     }
 
     Action {

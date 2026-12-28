@@ -352,6 +352,29 @@ def right_end(item: QQuickItem) -> float:
     return item.mapToScene(item.boundingRect().topRight()).x()
 
 
+def test_arrow_keys_change_the_size_in_the_options(export: Export) -> None:
+    crop, full = "Crop empty areas", "Keep the full dimensions of the photo"
+    export.exporter.chooseFolder(QUrl.fromLocalFile(export.folder))
+    QTest.keyClick(export.window, Key.Key_E, Qt.KeyboardModifier.ControlModifier)
+    export.wait("Export all cutouts as PNG")
+    export.tab_to(crop)
+
+    # At the ends, the keys do nothing.
+    for key, chosen in (
+        (Key.Key_Up, crop),
+        (Key.Key_Down, full),
+        (Key.Key_Down, full),
+        (Key.Key_Up, crop),
+    ):
+        export.press(key)
+        assert focused_text(export.window) == chosen
+        checked = {
+            text for text in (crop, full) if find_button(export.window, text).property("checked")
+        }
+        assert checked == {chosen}
+    assert export.session.property("currentIndex") == 0
+
+
 def test_long_lists_of_failures_scroll_in_a_small_window(export: Export, tmp_path: Path) -> None:
     export.window.resize(export.window.minimumSize())
     missing = [QUrl.fromLocalFile(tmp_path / f"missing-{number}.jpg") for number in range(100)]

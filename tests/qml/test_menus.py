@@ -29,15 +29,19 @@ from pytestqt.qtbot import QtBot
 
 from cutout.core.cutout_engine import CutoutEngine
 from cutout.core.model_file import ModelMissingError
-from cutout.viewmodels import BackgroundModel, SessionViewModel, ViewTransformModel
+from cutout.viewmodels import AppViewModel, BackgroundModel, SessionViewModel, ViewTransformModel
 
 Key = Qt.Key
 CTRL = Qt.KeyboardModifier.ControlModifier
 SHOW_ORIGINAL = "Show original (hold O)"
 NEXT_BACKGROUND = "Next background (B)"
+PREVIOUS_PHOTO, NEXT_PHOTO = (
+    f"{name} photo ({AppViewModel().shortcutText(key)})"
+    for name, key in (("Previous", "Up"), ("Next", "Down"))
+)
 CHOICES = {"Checkered", "White", "Black"}
 ALWAYS = {"Open photos", "Open folder", "Quit", "Background", "About", NEXT_BACKGROUND, *CHOICES}
-WITH_PHOTOS = {"Clear list", "Export", "Previous photo", "Next photo", "Fit", "100%"}
+WITH_PHOTOS = {"Clear list", "Export", PREVIOUS_PHOTO, NEXT_PHOTO, "Fit", "100%"}
 
 
 class Menus(MenuBar):
@@ -147,9 +151,34 @@ def test_menus_show_the_shortcuts(menus: Menus) -> None:
         "Export": "Ctrl+E",
         "Fit": "Ctrl+0",
         "100%": "Ctrl+1",
-        "Previous photo": "Up",
-        "Next photo": "Down",
     }
+
+
+def test_commands_have_no_shortcuts_that_dialogs_need(menus: Menus) -> None:
+    # The menu bar of macOS would keep keys like the arrows from the dialogs.
+    context = qmlContext(menus.window)
+    assert context
+    shortcuts = {
+        QQmlProperty(action, "shortcut", context).read()
+        for action in menus.window.findChildren(QObject)
+        if action.inherits("QQuickAction")
+    }
+
+    # Those outside macOS are numbers of StandardKey.
+    named = {shortcut for shortcut in shortcuts if isinstance(shortcut, str) and shortcut}
+    assert "Ctrl+O" in named
+    assert all(shortcut.startswith("Ctrl+") for shortcut in named)
+
+
+def test_arrow_keys_move_in_an_open_menu(menus: Menus) -> None:
+    menus.open("&File")
+
+    QTest.keyClick(menus.window, Key.Key_Down)
+    QTest.keyClick(menus.window, Key.Key_Down)
+
+    chosen = {text for text, item in menus.items().items() if item.property("highlighted")}
+    assert chosen == {"Open folder"}
+    assert menus.session.property("currentIndex") == 0
 
 
 def test_view_menu_changes_the_view_and_the_photo(menus: Menus) -> None:
@@ -160,7 +189,7 @@ def test_view_menu_changes_the_view_and_the_photo(menus: Menus) -> None:
     assert menus.view("scale") == fitted
 
     visited: list[int] = []
-    for command in ("Next photo", "Previous photo", "Next failed photo"):
+    for command in (NEXT_PHOTO, PREVIOUS_PHOTO, "Next failed photo"):
         menus.choose("&View", command)
         visited.append(menus.session.property("currentIndex"))
     assert visited == [1, 0, 2]
@@ -183,7 +212,7 @@ def test_background_menu_marks_the_chosen_one(menus: Menus) -> None:
 def test_original_stays_until_it_is_chosen_again(menus: Menus) -> None:
     menus.choose("&View", SHOW_ORIGINAL)
     assert menus.shows_original()
-    menus.choose("&View", "Next photo")
+    menus.choose("&View", NEXT_PHOTO)
     assert menus.shows_original()
     assert menus.open("&View")[SHOW_ORIGINAL].property("checked")
     menus.close_menus()

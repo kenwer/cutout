@@ -18,6 +18,11 @@ AppDialog {
         button.takeFocus();
     }
 
+    function choose(button: RadioButton): void {
+        button.checked = true;
+        button.forceActiveFocus(Qt.TabFocusReason);
+    }
+
     title: qsTr("Export all cutouts as PNG")
     onOpened: takeFocus()
     onAccepted: exporter.start(cropButton.checked)
@@ -96,10 +101,15 @@ AppDialog {
 
             text: qsTr("Crop empty areas")
             checked: true
+            // Qt has no arrow keys for radio buttons.
+            Keys.onDownPressed: root.choose(fullButton)
         }
 
         RadioButton {
+            id: fullButton
+
             text: qsTr("Keep the full dimensions of the photo")
+            Keys.onUpPressed: root.choose(cropButton)
         }
     }
 
