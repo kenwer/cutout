@@ -71,7 +71,6 @@ INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
     },
     "PhotoList.qml": {"session": SESSION},
     "PhotoMessage.qml": {"session": SESSION},
-    "PhotoName.qml": {"name": "beetle.jpg", "maximumHeight": 60, "width": 300},
     "PhotoRow.qml": {"name": "beetle.jpg", "photoState": 0},
     "StatusLine.qml": {"session": SESSION, "modelProblem": ""},
 }

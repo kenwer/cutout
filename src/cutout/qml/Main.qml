@@ -294,47 +294,33 @@ ApplicationWindow {
                     session: root.session
                 }
 
-                ColumnLayout {
+                // Neutral, because a color would change how the edge of a cutout looks
+                Rectangle {
                     SplitView.fillWidth: true
                     SplitView.minimumWidth: splitView.photoMinimumWidth
-                    spacing: 0
+                    color: Application.styleHints.colorScheme === Qt.Dark ? "#4a4a4a" : "#b4b4b4"
 
-                    PhotoName {
-                        Layout.fillWidth: true
-                        visible: root.session.count > 0
-                        name: root.session.currentName
-                        // The rest is for the photo.
-                        maximumHeight: splitView.height - 240
+                    PhotoCanvas {
+                        anchors.fill: parent
+                        visible: root.session.hasImage
+                        view: photoView
+                        originalTiles: root.session.originalTiles
+                        cutoutTiles: root.session.cutoutTiles
+                        background: backgroundModel.current
+                        showsOriginal: root.showsOriginal
+                        Accessible.role: Accessible.Graphic
+                        Accessible.name: showsCutout ? qsTr("Cutout of %1").arg(root.session.currentName) : qsTr("Photo %1").arg(root.session.currentName)
                     }
 
-                    // Neutral, because a color would change how the edge of a cutout looks
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-                        color: Application.styleHints.colorScheme === Qt.Dark ? "#4a4a4a" : "#b4b4b4"
+                    // In the middle, or at the bottom if there is an image to look at
+                    PhotoMessage {
+                        id: photoMessage
 
-                        PhotoCanvas {
-                            anchors.fill: parent
-                            visible: root.session.hasImage
-                            view: photoView
-                            originalTiles: root.session.originalTiles
-                            cutoutTiles: root.session.cutoutTiles
-                            background: backgroundModel.current
-                            showsOriginal: root.showsOriginal
-                            Accessible.role: Accessible.Graphic
-                            Accessible.name: showsCutout ? qsTr("Cutout of %1").arg(root.session.currentName) : qsTr("Photo %1").arg(root.session.currentName)
-                        }
-
-                        // In the middle, or at the bottom if there is an image to look at
-                        PhotoMessage {
-                            id: photoMessage
-
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: root.session.hasImage ? parent.height - height - 16 : (parent.height - height) / 2
-                            width: Math.min(implicitWidth, parent.width - 32)
-                            session: root.session
-                            onModelRequested: modelFlow.offerAction.trigger()
-                        }
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        y: root.session.hasImage ? parent.height - height - 16 : (parent.height - height) / 2
+                        width: Math.min(implicitWidth, parent.width - 32)
+                        session: root.session
+                        onModelRequested: modelFlow.offerAction.trigger()
                     }
                 }
             }

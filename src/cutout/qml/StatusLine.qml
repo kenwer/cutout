@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Cutout
 
-// The counts of the photos, and the progress, which goes below them in a small window
+// The name of the current photo, the counts, and the progress, which goes below them in a small window
 GridLayout {
     id: root
 
@@ -19,9 +19,22 @@ GridLayout {
 
         Layout.fillWidth: true
         Layout.minimumHeight: nextFailedButton.implicitHeight
+        spacing: 12
+
+        // Gets the space that the rest does not need. Its width does not depend on the name, so that the
+        // photo keeps its place when another one is shown. Cut in the middle, because names often differ
+        // only at the end.
+        ElidedLabel {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 200
+            Layout.preferredWidth: 200
+            elide: Text.ElideMiddle
+            text: root.session.count ? root.session.currentName : qsTr("No photos")
+        }
 
         Label {
-            text: root.session.count ? qsTr("%1 of %2 ready").arg(root.session.readyCount).arg(root.session.count) : qsTr("No photos")
+            visible: root.session.count > 0
+            text: qsTr("%1 of %2 ready").arg(root.session.readyCount).arg(root.session.count)
         }
 
         Button {
@@ -36,9 +49,9 @@ GridLayout {
             ToolTip.text: qsTr("Go to the next failed photo")
         }
 
-        Label {
+        ElidedLabel {
             Layout.fillWidth: true
-            elide: Text.ElideRight
+            Layout.maximumWidth: implicitWidth
             visible: text !== ""
             text: {
                 const parts = [];
@@ -54,12 +67,10 @@ GridLayout {
             }
         }
 
-        Label {
+        ElidedLabel {
             Layout.fillWidth: true
-            horizontalAlignment: Text.AlignRight
-            elide: Text.ElideRight
-            textFormat: Text.PlainText
-            // Stays visible when it is empty, because it fills the line
+            Layout.maximumWidth: implicitWidth
+            visible: text !== ""
             text: root.modelProblem ? qsTr("! %1").arg(root.modelProblem) : ""
         }
     }

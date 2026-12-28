@@ -989,60 +989,82 @@ def test_border_between_list_and_photo_can_be_moved(qtbot: QtBot, three: Main) -
     assert three.view.property("viewport").width() == 300
 
 
-def name_above_photo(main: Main) -> QQuickItem:
-    """Return the only text above the photo."""
-    photo = main.view.property("viewport")
-    (name,) = (
-        item
-        for item in visible_items(main)
-        if item.inherits("QQuickLabel") and rectangle(item).left() == photo.left()
-        if rectangle(item).bottom() == photo.top()
+def name_in_status_line(main: Main) -> QQuickItem:
+    """Return the text at the left edge below the photo."""
+    bottom = main.view.property("viewport").bottom()
+    texts = (item for item in visible_items(main) if item.inherits("QQuickLabel"))
+    return min(
+        (item for item in texts if rectangle(item).top() >= bottom),
+        key=lambda item: rectangle(item).left(),
     )
-    return name
 
 
 LONG = "Epinephelidae_Epinephelus_merra_NiMic_IDN-Bangka-LHG_2026-10-01_09-24-31_dive_NKM"
 
 
-@pytest.mark.parametrize("size", [(640, 400), (960, 640)])
-def test_full_name_of_the_current_photo_is_above_it(
-    qtbot: QtBot, main: Main, tmp_path: Path, size: tuple[int, int]
+def test_status_line_shows_the_name_of_the_current_photo(
+    qtbot: QtBot, main: Main, tmp_path: Path
 ) -> None:
-    # As on macOS, where the menu bar takes no height in the window
-    main.window.resize(size[0], size[1] + round(menu_bar_height(main)))
-    names = ["a.png", "<b>b<b>.png", f"{LONG}07065.png", f"{LONG}07066.png"]
+    assert name_in_status_line(main).property("text") == "No photos"
+    names = ["a.png", "<b>b<b>.png", f"{LONG}07065.png"]
     main.session.open(urls([write_photo(tmp_path / name, 30, 20) for name in names]))
 
+    places = []
     for index, name in enumerate(names):
         main.session.select(index)
         wait_for(qtbot, main, hasImage=True, currentName=name)
         main.window.grabWindow()
-        label = name_above_photo(main)
+        label = name_in_status_line(main)
         assert label.property("text") == name
         context = qmlContext(label)
         assert context
         is_plain = QQmlExpression(context, label, "textFormat === Text.PlainText")
         assert is_plain.evaluate() == (True, False)
-        assert label.property("contentWidth") <= label.width()
-    assert name_above_photo(main).property("lineCount") > 1
+        assert not label.property("truncated")
+        places.append(main.view.property("viewport"))
+    assert places[0] == places[1] == places[2]
+    (bar,) = (item for item in visible_items(main) if item.inherits("QQuickToolBar"))
+    assert places[0].top() == rectangle(bar).bottom()
 
 
-def test_an_extremely_long_name_leaves_space_for_the_photo(
+def test_name_that_does_not_fit_is_cut_and_has_a_tooltip(
     qtbot: QtBot, main: Main, tmp_path: Path
 ) -> None:
     main.window.resize(main.window.minimumSize())
-    name = "a" * 120 + "b" * 120 + "_1.png"
+    name = f"{LONG}{LONG}07065.png"
     open_photo(qtbot, main, write_photo(tmp_path / name, 30, 20))
+    main.session.open(urls([tmp_path / name, tmp_path / "missing.png", tmp_path]))
+    wait_for(qtbot, main, failedCount=1)
     main.window.grabWindow()
 
-    label = name_above_photo(main)
-    assert label.property("lineCount") <= 3
-    shown = label.property("text")
-    assert shown.startswith("aaa")
-    assert shown.endswith("bbb_1.png")
+    label = name_in_status_line(main)
+    assert label.property("text") == name
+    assert label.property("truncated")
+    assert label.property("lineCount") == 1
+    assert label.width() >= 200
+    line = [
+        item
+        for item in visible_items(main)
+        if item.inherits("QQuickLabel") and rectangle(item).top() >= rectangle(label).top() - 5
+    ]
+    places = sorted((rectangle(item) for item in line), key=lambda place: place.left())
+    assert len(places) >= 3
+    assert all(left.right() <= right.left() for left, right in pairwise(places))
+    assert places[-1].right() <= main.window.width()
 
+    main.session.open(urls([tmp_path / name, tmp_path / "missing.png"]))
+    main.window.grabWindow()
+    (message,) = (
+        item
+        for item in visible_items(main)
+        if item.inherits("QQuickLabel") and item.property("text") == "Already in the list: 2"
+    )
+    assert not message.property("truncated")
+    assert label.property("truncated")
+
+    shown = visible_texts(main).count(name)
     QTest.mouseMove(main.window, rectangle(label).center().toPoint())
-    qtbot.waitUntil(lambda: name in visible_texts(main))
+    qtbot.waitUntil(lambda: visible_texts(main).count(name) == shown + 1)
 
 
 def test_selected_row_and_photo_area_have_their_colors(
