@@ -23,6 +23,7 @@
 - [Dev] Project scaffold with an empty main window
 - [Dev] Standalone app build with Nuitka for macOS, Windows and Linux
 - [Dev] GitHub tests and builds the app on all platforms, installs it from its installer, and uses it with real key events on Windows and Linux
+- [Dev] A script releases a version on GitHub, which then builds the installers and adds them after their smoke tests
 - [Dev] `--self-test` option that checks the image libraries, `onnxruntime` and zstd in the packaged app
 - [Dev] `--measure` option that prints the time and memory for one cutout, on macOS
 - [Dev] Photos are read upright and converted to 8 bit sRGB for the screen and the model

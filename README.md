@@ -5,6 +5,7 @@ Remove background in photos.
 
 - [About](#about)
 - [Features (planned)](#features-planned)
+- [Installation](#installation)
 - [Requirements](#requirements)
 - [Development](#development)
 - [Changelog](#changelog)
@@ -23,6 +24,44 @@ Cutout is a desktop application for macOS, Windows and Linux that will separate 
 -   **Inspection:** Zoom in on a cutout, view it on a checkerboard, white or black background, and compare it with the original photo.
 -   **PNG export:** Pixels are not resampled, and bit depth, color profile and DPI are preserved. 10-bit photos are written as 16-bit PNGs. The original photos are never changed.
 
+## Installation
+Download the file for your computer from the [releases page](https://github.com/kenwer/cutout/releases). No admin rights are needed.
+
+| Computer | File |
+| --- | --- |
+| Mac with Apple silicon, macOS 14 or later | `Cutout-macos-arm64.dmg` |
+| Windows 10 or 11 (x86_64) | `Cutout-windows-x86_64-setup.exe` |
+| Linux on Intel or AMD | `Cutout-linux-x86_64.AppImage` |
+| Linux on ARM | `Cutout-linux-aarch64.AppImage` |
+
+The files are added to a release one after the other. If yours is missing, try again later or take the previous release.
+
+To update Cutout, install the new version in the same way. The AI model and your photos stay where they are.
+
+**Cutout is not signed.** Certificates from Apple and Microsoft cost money, so macOS and Windows cannot tell who made the app, and warn you or block it. They do this with every unsigned app, also with harmful ones. So only go on if you trust this project and have downloaded the file from the page above. On a managed computer, your IT department may have to allow it.
+
+### macOS
+1.  Open the DMG and drag Cutout to the Applications folder.
+2.  Open Cutout. macOS says that it cannot check the app for malicious software. Click "Done", not "Move to Trash".
+3.  Open System Settings, click "Privacy & Security" and scroll down to "Security". Click "Open Anyway" next to the message about Cutout. The button is only there for about an hour after step 2.
+4.  Confirm that you want to open it, and enter your password.
+
+After that, Cutout opens normally. macOS may ask again for a new version. These are the steps of [Apple](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac) for macOS 27. Since macOS 15, a right click and "Open" no longer gets around the warning.
+
+### Windows
+1.  Your browser may say that the file isn't commonly downloaded. In Edge, point to the file in the list of downloads, open the "..." menu and choose "Keep", then "Show more" and "Keep anyway".
+2.  Open the file. If Windows says "Windows protected your PC", click "More info" and then "Run anyway".
+3.  Follow the installer. Cutout is then in the Start menu.
+
+If Windows says that Smart App Control has blocked the file, there is no "Run anyway". Smart App Control is on by default on some computers with Windows 11, and [Microsoft](https://support.microsoft.com/windows/smart-app-control-faq-285ea03d-fa88-4d56-882e-6698afdb7003) offers no exception for a single app. You could only switch it off for all apps, in Windows Security under "App & browser control". This makes your computer less protected, and only up to date versions of Windows 11 let you switch it on again without a new installation of Windows. If you do not want this, Cutout cannot run on that computer.
+
+### Linux
+The AppImage needs a distribution from 2024 or later, such as Ubuntu 24.04, Debian 13 or Fedora 40. Make it executable and start it:
+```
+chmod +x Cutout-linux-*.AppImage
+./Cutout-linux-*.AppImage
+```
+There is no warning, but also no installation: the app is this one file, and it does not appear in the app menu.
 
 ## Requirements
 The model needs 1.25 GB of disk space. Macs need another 1.9 GB for a converted copy. For a computer without internet access, download [model.onnx](https://huggingface.co/ZhengPeng7/BiRefNet-V2-DIS5K/resolve/aac41a2f9b42a1a43b6b386f938c8dfbad41e91f/onnx/model.onnx) elsewhere and choose this file in the app.
