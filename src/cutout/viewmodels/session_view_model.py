@@ -18,7 +18,7 @@ from cutout.viewmodels.export_view_model import ExportViewModel
 from cutout.viewmodels.model_view_model import ModelViewModel
 from cutout.viewmodels.photo_images import TileProvider
 from cutout.viewmodels.photo_list_model import PhotoListModel
-from cutout.viewmodels.qt_types import QEnum, QmlUncreatable, qml_name
+from cutout.viewmodels.qt_types import QEnum, QmlUncreatable, folder_url, qml_name
 from cutout.viewmodels.workers import Workers
 
 QML_IMPORT_NAME = "Cutout"
@@ -59,6 +59,7 @@ class SessionViewModel(QObject):
         self._session = Session()
         self._problem: EngineProblem | None = None
         self._loading_engine = False
+        self._photo_folder: Path | None = None
         self._workers = Workers()
         self._photos = PhotoListModel(self._session)
         self._image = CurrentImage(self._workers)
@@ -109,6 +110,8 @@ class SessionViewModel(QObject):
                 self._empty_folders += not found
             else:
                 photos.append(path)
+        if photos:
+            self._photo_folder = photos[-1].parent
         count = self._get_count()
         self._photos.add(photos)
         self._refused = len(urls) - len(paths)
@@ -228,6 +231,9 @@ class SessionViewModel(QObject):
     def _get_refused_count(self) -> int:
         return self._refused
 
+    def _get_photo_folder(self) -> QUrl:
+        return folder_url(self._photo_folder)
+
     def _get_has_image(self) -> bool:
         return self._image.shown is not None
 
@@ -270,6 +276,8 @@ class SessionViewModel(QObject):
     knownCount = Property(int, _get_known_count, notify=changed)
     emptyFolderCount = Property(int, _get_empty_folder_count, notify=changed)
     refusedCount = Property(int, _get_refused_count, notify=changed)
+    # Where the last opened photo is, also after the list is cleared. Empty before the first photo.
+    photoFolder = Property(QUrl, _get_photo_folder, notify=changed)
     hasImage = Property(bool, _get_has_image, notify=imageChanged)
     # Whether the image has a cutout that can be shown
     hasCutout = Property(bool, _get_has_cutout, notify=imageChanged)

@@ -12,7 +12,7 @@ from PySide6.QtQml import QmlElement
 
 from cutout.core.exporter import Exporter, ExportJob, ExportPhase, ExportResult
 from cutout.core.session import Session
-from cutout.viewmodels.qt_types import QmlUncreatable
+from cutout.viewmodels.qt_types import QmlUncreatable, folder_url
 from cutout.viewmodels.workers import Workers
 
 QML_IMPORT_NAME = "Cutout"
@@ -116,6 +116,9 @@ class ExportViewModel(QObject):
     def _get_folder(self) -> str:
         return str(self._folder or "")
 
+    def _get_folder_url(self) -> QUrl:
+        return folder_url(self._folder)
+
     def _get_problem(self) -> str:
         return self._exporter.problem
 
@@ -156,6 +159,7 @@ class ExportViewModel(QObject):
     interruptedByClosing = Property(bool, _get_interrupted_by_closing, notify=changed)
     # Empty until a folder is chosen
     folder = Property(str, _get_folder, notify=changed)
+    folderUrl = Property(QUrl, _get_folder_url, notify=changed)
     # Why the last export could not start, or empty
     problem = Property(str, _get_problem, notify=changed)
     existingCount = Property(int, _get_existing_count, notify=changed)

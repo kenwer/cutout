@@ -129,20 +129,26 @@ ApplicationWindow {
         onActivated: backgroundModel.next()
     }
 
-    FileDialog {
+    FreshDialog {
         id: openDialog
 
-        title: qsTr("Open photos")
-        fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Photos (%1)").arg(root.session.filePatterns), qsTr("All files (*)")]
-        onAccepted: root.session.open(selectedFiles)
+        sourceComponent: FileDialog {
+            title: qsTr("Open photos")
+            fileMode: FileDialog.OpenFiles
+            nameFilters: [qsTr("Photos (%1)").arg(root.session.filePatterns), qsTr("All files (*)")]
+            onAccepted: root.session.open(selectedFiles)
+            Component.onCompleted: currentFolder = root.session.photoFolder
+        }
     }
 
-    FolderDialog {
+    FreshDialog {
         id: openFolderDialog
 
-        title: qsTr("Open all photos in a folder")
-        onAccepted: root.session.open([selectedFolder])
+        sourceComponent: FolderDialog {
+            title: qsTr("Open all photos in a folder")
+            onAccepted: root.session.open([selectedFolder])
+            Component.onCompleted: currentFolder = root.session.photoFolder
+        }
     }
 
     ClearDialog {

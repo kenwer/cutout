@@ -11,13 +11,14 @@ from main_window import (
     click_button,
     exporter_of,
     find_button,
+    open_dialogs,
     open_window,
     visible_items,
     visible_texts,
 )
 from model_server import no_installer
 from PIL import Image
-from PySide6.QtCore import QMetaObject, QObject, Qt, QUrl
+from PySide6.QtCore import QMetaObject, Qt, QUrl
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
@@ -169,12 +170,8 @@ def test_the_chosen_folder_is_used(qtbot: QtBot, export: Export) -> None:
     click_button(export.window, "Export")
     export.wait("Choose folder...")
     export.press(Key.Key_Return)
-    (dialog,) = (
-        item
-        for item in export.window.findChildren(QObject)
-        if item.inherits("QQuickFolderDialog") and "PNGs" in item.property("title")
-    )
-    qtbot.waitUntil(lambda: dialog.property("visible"))
+    qtbot.waitUntil(lambda: bool(open_dialogs(export.window, "QQuickFolderDialog")))
+    (dialog,) = open_dialogs(export.window, "QQuickFolderDialog")
 
     dialog.setProperty("selectedFolder", QUrl.fromLocalFile(export.folder))
     QMetaObject.invokeMethod(dialog, "accept")
@@ -183,6 +180,11 @@ def test_the_chosen_folder_is_used(qtbot: QtBot, export: Export) -> None:
     # The offscreen platform does not do this when another window closes.
     export.window.requestActivate()
     qtbot.waitUntil(lambda: focused_text(export.window) == "Export")
+
+    click_button(export.window, "Choose folder...")
+    qtbot.waitUntil(lambda: bool(open_dialogs(export.window, "QQuickFolderDialog")))
+    (dialog,) = open_dialogs(export.window, "QQuickFolderDialog")
+    assert dialog.property("currentFolder") == QUrl.fromLocalFile(export.folder)
 
 
 def test_a_folder_that_is_gone_can_be_replaced(export: Export) -> None:

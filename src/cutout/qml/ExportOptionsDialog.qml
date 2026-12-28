@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
@@ -20,13 +22,16 @@ AppDialog {
     onOpened: takeFocus()
     onAccepted: exporter.start(cropButton.checked)
 
-    FolderDialog {
+    FreshDialog {
         id: folderDialog
 
-        title: qsTr("Choose the folder for the PNGs")
-        onAccepted: {
-            root.exporter.chooseFolder(selectedFolder);
-            root.takeFocus();
+        sourceComponent: FolderDialog {
+            title: qsTr("Choose the folder for the PNGs")
+            onAccepted: {
+                root.exporter.chooseFolder(selectedFolder);
+                root.takeFocus();
+            }
+            Component.onCompleted: currentFolder = root.exporter.folderUrl
         }
     }
 

@@ -28,4 +28,5 @@
 ### Changed
 
 - Buttons, dialogs and colors look native on macOS, Windows and Linux
+- "Open" and "Open folder" start in the folder of the last photos, and the export dialog in the last export folder
 - [Dev] Reading HEIF photos needs slightly less memory

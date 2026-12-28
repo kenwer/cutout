@@ -3,7 +3,7 @@
 from collections.abc import Callable, Iterator
 from typing import cast
 
-from PySide6.QtCore import QCoreApplication, QEvent, QPointF, Qt
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPointF, Qt
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
 
@@ -55,6 +55,15 @@ def click_button(window: QQuickWindow, text: str) -> None:
     QTest.mouseClick(
         window, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, center.toPoint()
     )
+
+
+def open_dialogs(window: QQuickWindow, kind: str) -> list[QObject]:
+    """Return the file or folder dialogs that are open."""
+    return [
+        item
+        for item in window.findChildren(QObject)
+        if item.inherits(kind) and item.property("visible")
+    ]
 
 
 def exporter_of(session: SessionViewModel) -> ExportViewModel:

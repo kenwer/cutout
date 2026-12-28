@@ -262,6 +262,30 @@ def test_folders_and_photos_can_be_opened_together(
     assert session.property("emptyFolderCount") == 0
 
 
+def test_the_folder_of_the_last_photos_is_remembered(
+    qtbot: QtBot, start: Open, tmp_path: Path
+) -> None:
+    first, second, empty = (tmp_path / name for name in ("first", "second", "empty"))
+    for folder in (first, second, empty):
+        folder.mkdir()
+    photo = save_photo(first / "a.png")
+    save_photo(second / "b.png")
+    session = start(FakeEngine)
+
+    def remembered_after(*urls: QUrl) -> Path:
+        session.open(list(urls))
+        return Path(session.property("photoFolder").toLocalFile())
+
+    assert session.property("photoFolder").isEmpty()
+    assert remembered_after(photo) == first
+    assert remembered_after(QUrl.fromLocalFile(second)) == second
+    assert remembered_after(QUrl.fromLocalFile(empty)) == second
+    assert remembered_after(QUrl("https://example.com/beetle.jpg")) == second
+    assert remembered_after(QUrl.fromLocalFile(second), photo) == first
+    session.clear()
+    assert session.property("photoFolder") == QUrl.fromLocalFile(first)
+
+
 def test_file_dialog_shows_camera_names(qtbot: QtBot, start: Open) -> None:
     patterns = start(FakeEngine).property("filePatterns").split()
 

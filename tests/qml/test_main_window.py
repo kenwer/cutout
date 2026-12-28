@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from fake_engine import FakeEngine, PausedEngine
+from main_window import open_dialogs
 from model_server import no_installer
 from PySide6.QtCore import (
     QCoreApplication,
@@ -294,6 +295,7 @@ def test_photos_can_be_dropped_on_the_window(qtbot: QtBot, main: Main, tmp_path:
     QCoreApplication.sendEvent(main.window, QDropEvent(POINTER, action, data, button, NO_KEY))
 
     wait_for(qtbot, main, count=2, currentName="a.png", hasImage=True)
+    assert main.session.property("photoFolder") == QUrl.fromLocalFile(tmp_path)
 
 
 def visible_texts(main: Main) -> list[str]:
@@ -786,20 +788,52 @@ def test_open_folder_adds_its_photos(qtbot: QtBot, main: Main, tmp_path: Path) -
     folder = tmp_path / "photos"
     folder.mkdir()
     write_photo(folder / "a.png", 30, 20)
-    (dialog,) = (
-        item
-        for item in main.window.findChildren(QObject)
-        if item.inherits("QQuickFolderDialog") and "Open" in item.property("title")
-    )
 
     click_button(main, "Open folder")
-    qtbot.waitUntil(lambda: dialog.property("visible"))
+    qtbot.waitUntil(lambda: bool(open_dialogs(main.window, "QQuickFolderDialog")))
+    (dialog,) = open_dialogs(main.window, "QQuickFolderDialog")
     dialog.setProperty("selectedFolder", QUrl.fromLocalFile(folder))
     QMetaObject.invokeMethod(dialog, "accept")
     qtbot.waitUntil(lambda: "Added: 1" in visible_texts(main))
 
     main.session.open(urls([tmp_path]))
     assert "Folders without readable photos: 1" in visible_texts(main)
+
+
+@pytest.mark.qt_log_ignore("quickimpl/qml/SideBar.qml.*does not support customization", extend=True)
+@pytest.mark.parametrize(
+    ("button", "kind", "selection"),
+    [
+        ("Open", "QQuickFileDialog", "selectedFile"),
+        ("Open folder", "QQuickFolderDialog", "selectedFolder"),
+    ],
+)
+def test_dialogs_start_at_the_last_photos(
+    qtbot: QtBot, main: Main, tmp_path: Path, button: str, kind: str, selection: str
+) -> None:
+    folders = [tmp_path / name for name in ("first", "second")]
+    photos: list[Path] = []
+    for folder in folders:
+        folder.mkdir()
+        photos.append(write_photo(folder / "a.png", 30, 20))
+
+    def open_dialog() -> QObject:
+        click_button(main, button)
+        qtbot.waitUntil(lambda: bool(open_dialogs(main.window, kind)))
+        (dialog,) = open_dialogs(main.window, kind)
+        return dialog
+
+    main.session.open(urls(photos[:1]))
+    dialog = open_dialog()
+    assert dialog.property("currentFolder") == QUrl.fromLocalFile(folders[0])
+    chosen = photos[0] if button == "Open" else folders[0]
+    dialog.setProperty(selection, QUrl.fromLocalFile(chosen))
+    QMetaObject.invokeMethod(dialog, "accept")
+    qtbot.waitUntil(lambda: not open_dialogs(main.window, kind))
+    main.window.requestActivate()
+
+    main.session.open(urls(photos[1:]))
+    assert open_dialog().property("currentFolder") == QUrl.fromLocalFile(folders[1])
 
 
 def test_buttons_fit_in_the_smallest_window(qtbot: QtBot, main: Main) -> None:
