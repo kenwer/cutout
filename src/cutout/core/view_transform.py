@@ -8,6 +8,7 @@ import math
 
 MAX_ZOOM = 8.0
 ZOOM_PER_WHEEL_NOTCH = 1.25
+ZOOM_PER_STEP = 1.25
 WHEEL_NOTCH = 120
 
 type Point = tuple[float, float]
@@ -109,10 +110,28 @@ class ViewTransform:
         """Zoom, keeping the photo point under a point of the view in place."""
         if not (math.isfinite(factor) and factor > 0):
             return
-        fit = self._fit_zoom()
-        zoom = min(max(self._zoom * factor, min(fit, 1.0)), max(fit, MAX_ZOOM))
+        smallest, largest = self._limits()
+        zoom = min(max(self._zoom * factor, smallest), largest)
         if zoom != self._zoom:
             self._zoom_to(zoom, point)
+
+    @property
+    def can_zoom_in(self) -> bool:
+        """Whether the photo can be shown larger."""
+        return self._zoom < self._limits()[1]
+
+    @property
+    def can_zoom_out(self) -> bool:
+        """Whether the photo can be shown smaller."""
+        return self._zoom > self._limits()[0]
+
+    def zoom_in(self) -> None:
+        """Zoom in by one step, around the center of the view."""
+        self.zoom_by(ZOOM_PER_STEP, self._center())
+
+    def zoom_out(self) -> None:
+        """Zoom out by one step, around the center of the view."""
+        self.zoom_by(1 / ZOOM_PER_STEP, self._center())
 
     def pan_by(self, delta: Point) -> None:
         """Move the photo by a distance in the view."""
@@ -142,6 +161,10 @@ class ViewTransform:
             return 1.0
         ratios = (view / photo for view, photo in zip(self._view, self._photo, strict=True))
         return min(ratios) * self._pixel_ratio
+
+    def _limits(self) -> tuple[float, float]:
+        fit = self._fit_zoom()
+        return min(fit, 1.0), max(fit, MAX_ZOOM)
 
     def _zoom_to(self, zoom: float, point: Point) -> None:
         self._fitted = False

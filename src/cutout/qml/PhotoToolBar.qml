@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -10,6 +12,8 @@ ToolBar {
     required property AppViewModel appModel
     required property SessionViewModel session
     required property BackgroundModel backgrounds
+    required property Action zoomOut
+    required property Action zoomIn
     required property Action fit
     required property Action actualSize
     // The key for the next background
@@ -20,8 +24,12 @@ ToolBar {
     // Gets the keys before the choice of the background does, which would search its texts for a letter
     required property Item keyTarget
 
-    // The width at which every control has the size that its style wants
-    readonly property real fullWidth: controls.implicitWidth + 16
+    // The width that all controls need for their texts
+    readonly property real minimumWidth: {
+        const buttons = [originalButton, zoomOutButton, zoomInButton, fitButton, actualSizeButton];
+        const widths = buttons.reduce((sum, button) => sum + button.Layout.minimumWidth, backgroundBox.implicitWidth);
+        return Math.ceil(widths + controls.spacing * (buttons.length + 1) + 16 + leftPadding + rightPadding);
+    }
 
     signal originalHeld
     signal originalReleased
@@ -36,6 +44,8 @@ ToolBar {
         spacing: root.appModel.controlStyle === "macOS" ? 0 : 8
 
         ComboBox {
+            id: backgroundBox
+
             // In the order of BackgroundModel.Choice
             model: [qsTr("Checkered"), qsTr("White"), qsTr("Black")]
             currentIndex: root.backgrounds.current
@@ -53,6 +63,8 @@ ToolBar {
         }
 
         ActionButton {
+            id: originalButton
+
             text: qsTr("Show original")
             shortcutText: qsTr("hold %1").arg(root.appModel.shortcutText("O"))
             // It stays enabled while it is held, also if the next photo has no cutout.
@@ -66,12 +78,30 @@ ToolBar {
             }
         }
 
+        SignButton {
+            id: zoomOutButton
+
+            action: root.zoomOut
+            text: "\u2212"
+        }
+
+        SignButton {
+            id: zoomInButton
+
+            action: root.zoomIn
+            text: "+"
+        }
+
         ActionButton {
+            id: fitButton
+
             action: root.fit
             shortcutText: root.appModel.shortcutText(root.fit.shortcut)
         }
 
         ActionButton {
+            id: actualSizeButton
+
             action: root.actualSize
             shortcutText: root.appModel.shortcutText(root.actualSize.shortcut)
         }
@@ -79,5 +109,12 @@ ToolBar {
         Item {
             Layout.fillWidth: true
         }
+    }
+
+    // Only as wide as it needs to be, because some styles make every button wide enough for a word
+    component SignButton: ActionButton {
+        implicitWidth: Math.max(implicitHeight, implicitContentWidth + leftPadding + rightPadding)
+        name: action.text
+        shortcutText: root.appModel.shortcutText(action.shortcut)
     }
 }

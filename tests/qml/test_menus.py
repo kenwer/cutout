@@ -49,7 +49,8 @@ ALWAYS = {
     NEXT_BACKGROUND,
     *CHOICES,
 }
-WITH_PHOTOS = {"Clear list", "Export...", PREVIOUS_PHOTO, NEXT_PHOTO, "Fit", "100%"}
+# The photos are so small that "Fit" already shows them as large as possible.
+WITH_PHOTOS = {"Clear list", "Export...", PREVIOUS_PHOTO, NEXT_PHOTO, "Zoom out", "Fit", "100%"}
 
 
 class Menus(MenuBar):
@@ -157,6 +158,8 @@ def test_menus_show_the_shortcuts(menus: Menus) -> None:
         "Add photos...": "Ctrl+O",
         "Add folder...": "Ctrl+Shift+O",
         "Export...": "Ctrl+E",
+        "Zoom in": "Ctrl++",
+        "Zoom out": "Ctrl+-",
         "Fit": "Ctrl+0",
         "100%": "Ctrl+1",
     }
@@ -195,6 +198,10 @@ def test_view_menu_changes_the_view_and_the_photo(menus: Menus) -> None:
     assert menus.view("scale") != fitted
     menus.choose("&View", "Fit")
     assert menus.view("scale") == fitted
+    menus.choose("&View", "Zoom out")
+    assert menus.view("scale") != fitted
+    menus.choose("&View", "Zoom in")
+    assert menus.view("scale") == pytest.approx(fitted)
 
     visited: list[int] = []
     for command in (NEXT_PHOTO, PREVIOUS_PHOTO, "Next failed photo"):

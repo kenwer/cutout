@@ -37,6 +37,8 @@ ApplicationWindow {
         clearList: clearAction
         keepOriginal: keepOriginalAction
         nextBackground: nextBackgroundAction
+        zoomIn: zoomInAction
+        zoomOut: zoomOutAction
         fit: fitAction
         actualSize: actualSizeAction
         previousPhoto: previousPhotoAction
@@ -138,6 +140,30 @@ ApplicationWindow {
         text: qsTr("Next failed photo")
         enabled: !root.dialogIsOpen && root.session.failedCount > 0
         onTriggered: root.session.selectNextFailed()
+    }
+
+    Action {
+        id: zoomInAction
+
+        text: qsTr("Zoom in")
+        shortcut: "Ctrl++"
+        enabled: !root.dialogIsOpen && root.session.hasImage && photoView.canZoomIn
+        onTriggered: photoView.zoomIn()
+    }
+
+    // The same key without Shift on keyboards where the plus sign needs it
+    Shortcut {
+        sequence: "Ctrl+="
+        onActivated: zoomInAction.trigger()
+    }
+
+    Action {
+        id: zoomOutAction
+
+        text: qsTr("Zoom out")
+        shortcut: "Ctrl+-"
+        enabled: !root.dialogIsOpen && root.session.hasImage && photoView.canZoomOut
+        onTriggered: photoView.zoomOut()
     }
 
     Action {
@@ -258,7 +284,7 @@ ApplicationWindow {
                 id: splitView
 
                 // So that the controls above the photo fit
-                readonly property real photoMinimumWidth: Math.max(300, photoToolBar.fullWidth)
+                readonly property real photoMinimumWidth: Math.max(300, photoToolBar.minimumWidth)
 
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -290,6 +316,8 @@ ApplicationWindow {
                         appModel: app
                         session: root.session
                         backgrounds: backgroundModel
+                        zoomOut: zoomOutAction
+                        zoomIn: zoomInAction
                         fit: fitAction
                         actualSize: actualSizeAction
                         backgroundKey: app.shortcutText(backgroundShortcut.sequence)

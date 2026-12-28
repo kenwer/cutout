@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from cutout.core.view_transform import MAX_ZOOM, ZOOM_PER_WHEEL_NOTCH, ViewTransform
+from cutout.core.view_transform import MAX_ZOOM, ZOOM_PER_STEP, ZOOM_PER_WHEEL_NOTCH, ViewTransform
 
 PIXEL_RATIOS = [1.0, 1.25, 1.5, 2.0]
 
@@ -89,6 +89,22 @@ def test_zoom_has_limits() -> None:
     assert transform.zoom == MAX_ZOOM
     transform.zoom_by(0.00001, (0, 0))
     assert transform.scale == pytest.approx(500 / 3000)
+
+
+def test_steps_zoom_around_the_center_until_the_limits() -> None:
+    transform = make_transform()
+    assert transform.can_zoom_in and not transform.can_zoom_out
+    transform.show_actual_size()
+    center = transform.photo_point((400, 250))
+
+    transform.zoom_in()
+    assert transform.zoom == ZOOM_PER_STEP
+    assert transform.photo_point((400, 250)) == pytest.approx(center)
+    transform.zoom_out()
+    assert transform.zoom == 1
+
+    transform.zoom_by(1000, (0, 0))
+    assert transform.can_zoom_out and not transform.can_zoom_in
 
 
 def test_photo_smaller_than_the_view_can_be_shown_at_actual_size() -> None:

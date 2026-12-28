@@ -37,6 +37,18 @@ class ViewTransformModel(QObject):
         self._transform.show_actual_size()
         self.changed.emit()
 
+    @Slot()
+    def zoomIn(self) -> None:
+        """Zoom in by one step."""
+        self._transform.zoom_in()
+        self.changed.emit()
+
+    @Slot()
+    def zoomOut(self) -> None:
+        """Zoom out by one step."""
+        self._transform.zoom_out()
+        self.changed.emit()
+
     @Slot(float, QPointF)
     def zoomBy(self, factor: float, point: QPointF) -> None:
         """Zoom around a point of the view."""
@@ -97,6 +109,12 @@ class ViewTransformModel(QObject):
     def _get_shows_pixels(self) -> bool:
         return self._transform.shows_pixels
 
+    def _get_can_zoom_in(self) -> bool:
+        return self._transform.can_zoom_in
+
+    def _get_can_zoom_out(self) -> bool:
+        return self._transform.can_zoom_out
+
     # The position of the view in the window and its size, in logical pixels
     viewport = Property(QRectF, _get_viewport, _set_viewport, notify=changed)
     devicePixelRatio = Property(float, _get_pixel_ratio, _set_pixel_ratio, notify=changed)
@@ -105,3 +123,5 @@ class ViewTransformModel(QObject):
     offsetX = Property(float, _get_offset_x, notify=changed)
     offsetY = Property(float, _get_offset_y, notify=changed)
     showsPixels = Property(bool, _get_shows_pixels, notify=changed)
+    canZoomIn = Property(bool, _get_can_zoom_in, notify=changed)
+    canZoomOut = Property(bool, _get_can_zoom_out, notify=changed)

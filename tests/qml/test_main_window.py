@@ -252,6 +252,32 @@ def test_mouse_wheel_zooms_around_the_pointer(large: Main) -> None:
     assert large.photo_point(POINTER) == pytest.approx(before, abs=1)
 
 
+def test_buttons_and_keys_zoom_around_the_center(large: Main) -> None:
+    press(large, Qt.Key.Key_1)
+    viewport = large.view.property("viewport")
+    before = large.photo_point(viewport.center())
+
+    click_button(large, "+")
+    assert large.percent() == pytest.approx(125)
+    press(large, Qt.Key.Key_Equal)
+    press(large, Qt.Key.Key_Plus)
+    assert large.percent() == pytest.approx(100 * 1.25**3)
+    assert large.photo_point(viewport.center()) == pytest.approx(before, abs=1)
+    press(large, Qt.Key.Key_Minus)
+    click_button(large, "\u2212")
+    assert large.percent() == pytest.approx(125)
+
+
+def test_zoom_buttons_are_gray_at_the_limits(large: Main) -> None:
+    assert not find_button(large, "\u2212").isEnabled()
+    for _ in range(30):
+        press(large, Qt.Key.Key_Plus)
+
+    assert large.percent() == pytest.approx(800)
+    assert not find_button(large, "+").isEnabled()
+    assert find_button(large, "\u2212").isEnabled()
+
+
 def test_trackpad_pans_and_zooms_with_the_zoom_key(large: Main) -> None:
     press(large, Qt.Key.Key_1)
     x, y = large.view.property("offsetX"), large.view.property("offsetY")
@@ -733,6 +759,7 @@ def area_ratio(main: Main) -> float:
 def test_shortcuts_are_shown(dots: Main) -> None:
     assert tooltip(dots, "Show original") == "Show original (hold O)"
     assert tooltip(dots, "Fit").startswith("Fit (")
+    assert tooltip(dots, "+").startswith("Zoom in (")
     assert tooltip_of(background_box(dots.window)) == "Next background (B)"
 
 
@@ -967,7 +994,7 @@ def test_controls_fit_in_the_smallest_window_during_an_export(
 
 def buttons_that_fit(main: Main) -> list[QQuickItem]:
     """Return the buttons above the photo, and check that nothing there is cut or overlaps."""
-    buttons = [find_button(main, text) for text in ("Show original", "Fit", "100%")]
+    buttons = [find_button(main, text) for text in ("Show original", "\u2212", "+", "Fit", "100%")]
     controls = [background_box(main.window), *buttons]
     (bar,) = (item for item in visible_items(main) if item.inherits("QQuickToolBar"))
     places = [rectangle(item) for item in controls]

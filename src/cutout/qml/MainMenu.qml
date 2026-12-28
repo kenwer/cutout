@@ -15,6 +15,8 @@ MenuBar {
     required property Action clearList
     required property Action keepOriginal
     required property Action nextBackground
+    required property Action zoomIn
+    required property Action zoomOut
     required property Action fit
     required property Action actualSize
     required property Action previousPhoto
@@ -132,6 +134,14 @@ MenuBar {
         }
 
         MenuSeparator {}
+
+        MenuItem {
+            action: root.zoomIn
+        }
+
+        MenuItem {
+            action: root.zoomOut
+        }
 
         MenuItem {
             action: root.fit

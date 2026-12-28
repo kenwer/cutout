@@ -7,6 +7,8 @@ Button {
     id: root
 
     required property string shortcutText
+    // For the tooltip and screen readers, if the text is only a sign
+    property string name: text
     // Red while it can stop something that is running
     property bool stops: false
     // The macOS style draws the button smaller than the control.
@@ -16,11 +18,12 @@ Button {
     Layout.fillWidth: true
     Layout.maximumWidth: implicitWidth
     Layout.minimumWidth: implicitContentWidth + leftPadding + rightPadding
+    Accessible.name: name
     Accessible.description: shortcutText
     // Not while it is pressed, because it covers the edge of the photo
     ToolTip.visible: shortcutText && (hovered || visualFocus) && !pressed
     ToolTip.delay: Application.styleHints.mousePressAndHoldInterval
-    ToolTip.text: qsTr("%1 (%2)").arg(text).arg(shortcutText)
+    ToolTip.text: qsTr("%1 (%2)").arg(name).arg(shortcutText)
 
     // Over the button of the style, because the macOS style does not allow another background
     Rectangle {
