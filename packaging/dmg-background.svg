@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- tools/installers.py places the app at (165, 180) and the link to Applications at (495, 180). The
-     window shows about 400 of the 430 pixels, depending on the height of its title bar. -->
+<!-- tools/installers.py places the app at (165, 190) and the link to Applications at (495, 190).
+     Nothing is below them, because the path and status bars of Finder can cover the lower 100 pixels. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="660" height="430" viewBox="0 0 660 430">
   <rect width="660" height="430" fill="#fdf2f8"/>
+  <text x="330" y="75" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial"
+        font-size="18" fill="#334155">Drag Cutout to Applications to install it</text>
   <g fill="none" stroke="#db2777" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
-    <path stroke-dasharray="0.1 21" d="M 268 180 H 380"/>
-    <path d="M 374 160 L 398 180 L 374 200"/>
+    <path stroke-dasharray="0.1 21" d="M 268 190 H 370"/>
+    <path d="M 374 170 L 398 190 L 374 210"/>
   </g>
-  <text x="330" y="335" text-anchor="middle" font-family="Helvetica Neue, Helvetica, Arial"
-        font-size="16" fill="#334155">Drag Cutout to Applications to install it</text>
 </svg>

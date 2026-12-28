@@ -87,10 +87,9 @@ def _make_dmg(app: Path, target: Path, folder: Path) -> None:
         "filesystem": "HFS+",
         # The positions match the arrow in the background. The height includes the title bar.
         "window_rect": ((200, 160), (660, 428)),
-        "icon_locations": {app.name: (165, 180), "Applications": (495, 180)},
+        "icon_locations": {app.name: (165, 190), "Applications": (495, 190)},
         "icon_size": 128,
         "text_size": 13,
-        "hide_extensions": [app.name],
         "show_toolbar": False,
         "show_sidebar": False,
         "show_status_bar": False,

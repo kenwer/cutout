@@ -19,6 +19,8 @@ AppDialog {
         spacing: 12
 
         Image {
+            id: icon
+
             width: 48
             height: 48
             source: "icon.svg"
@@ -27,7 +29,8 @@ AppDialog {
         }
 
         Label {
-            anchors.verticalCenter: parent.verticalCenter
+            height: icon.height
+            verticalAlignment: Text.AlignVCenter
             text: root.title
             font.bold: true
         }

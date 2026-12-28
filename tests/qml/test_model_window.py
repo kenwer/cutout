@@ -341,6 +341,10 @@ def test_about_names_the_model_and_its_license(setup: Setup) -> None:
         "Copyright (c) 2025 Peng Zheng",
     ):
         assert expected in text
+    # A picture that cannot be loaded has no size.
+    images = [item for item in visible_items(setup.window) if item.inherits("QQuickImage")]
+    (icon,) = (image for image in images if image.property("source").fileName() == "icon.svg")
+    assert icon.property("paintedWidth") == icon.width() > 0
     setup.press(Key.Key_Return)
     setup.wait("Close", visible=False)
 

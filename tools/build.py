@@ -1,6 +1,6 @@
 """Build a standalone app for the current platform with Nuitka, and its installer.
 
-The app is dist/Cutout.app on macOS and the folder dist/Cutout elsewhere, with the installer next to it.
+The app is dist/Cutout.app on macOS and the folder dist/Cutout elsewhere. The installer is in dist.
 """
 
 import os

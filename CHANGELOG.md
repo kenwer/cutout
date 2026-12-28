@@ -18,9 +18,11 @@
 - "About" shows the version, the source of the cutout model and its licenses
 - Buttons, menu commands and shortcuts to zoom in and out
 - A right click on a photo in the list opens a menu that shows its file in the file manager, copies its name or clears the list. The new commands are also in the Edit menu
+- Installers for macOS, Windows and Linux, which need no admin rights. Uninstalling on Windows also removes the cutout model
+- An icon, which is also shown in "About"
 - [Dev] Project scaffold with an empty main window
 - [Dev] Standalone app build with Nuitka for macOS, Windows and Linux
-- [Dev] GitHub tests and builds the app on all platforms, and uses it with real key events on Windows and Linux
+- [Dev] GitHub tests and builds the app on all platforms, installs it from its installer, and uses it with real key events on Windows and Linux
 - [Dev] `--self-test` option that checks the image libraries, `onnxruntime` and zstd in the packaged app
 - [Dev] `--measure` option that prints the time and memory for one cutout, on macOS
 - [Dev] Photos are read upright and converted to 8 bit sRGB for the screen and the model
