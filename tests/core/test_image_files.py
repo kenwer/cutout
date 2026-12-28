@@ -17,6 +17,7 @@ from cutout.core.image_files import (
     color_profile,
     cutout_png,
     dpi,
+    photos_in_folder,
     read_image,
     srgb_pixels,
 )
@@ -73,6 +74,16 @@ def save_heif(path: Path, container: int, exif: int) -> None:
     content = path.read_bytes()
     assert content.count(old) == 1
     path.write_bytes(content.replace(old, new))
+
+
+def test_folder_gives_its_photos_by_name(tmp_path: Path) -> None:
+    for name in ("b.HIF", "a.jpg", "._a.jpg", "notes.txt", "subfolder/c.jpg"):
+        path = tmp_path / name
+        path.parent.mkdir(exist_ok=True)
+        path.touch()
+
+    assert photos_in_folder(tmp_path) == [tmp_path / "a.jpg", tmp_path / "b.HIF"]
+    assert photos_in_folder(tmp_path / "missing") == []
 
 
 def assert_upright(path: Path) -> None:

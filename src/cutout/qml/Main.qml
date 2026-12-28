@@ -16,10 +16,24 @@ ApplicationWindow {
 
     width: 960
     height: 640
-    minimumWidth: 480
+    minimumWidth: 560
     minimumHeight: 320
     visible: true
     title: app.title
+    // Only macOS has a menu bar outside the window. Its file dialogs need this menu for Cmd+A.
+    menuBar: MenuBar {
+        visible: Qt.platform.pluginName === "cocoa"
+
+        Menu {
+            title: qsTr("Edit")
+
+            // Qt connects it to the command of macOS by this text.
+            Action {
+                text: qsTr("Select All")
+                shortcut: StandardKey.SelectAll
+            }
+        }
+    }
     onClosing: close => close.accepted = exportFlow.confirmClosing()
 
     AppViewModel {
@@ -42,6 +56,14 @@ ApplicationWindow {
         text: qsTr("Open")
         shortcut: "Ctrl+O"
         onTriggered: openDialog.open()
+    }
+
+    Action {
+        id: openFolderAction
+
+        text: qsTr("Open folder")
+        shortcut: "Ctrl+Shift+O"
+        onTriggered: openFolderDialog.open()
     }
 
     Action {
@@ -116,6 +138,13 @@ ApplicationWindow {
         onAccepted: root.session.open(selectedFiles)
     }
 
+    FolderDialog {
+        id: openFolderDialog
+
+        title: qsTr("Open all photos in a folder")
+        onAccepted: root.session.open([selectedFolder])
+    }
+
     ClearDialog {
         id: clearDialog
 
@@ -165,6 +194,11 @@ ApplicationWindow {
                 ActionButton {
                     action: openAction
                     shortcutText: app.shortcutText(openAction.shortcut)
+                }
+
+                ActionButton {
+                    action: openFolderAction
+                    shortcutText: app.shortcutText(openFolderAction.shortcut)
                 }
 
                 Button {
@@ -356,8 +390,19 @@ ApplicationWindow {
                     Label {
                         Layout.fillWidth: true
                         elide: Text.ElideRight
-                        visible: root.session.refusedCount > 0
-                        text: qsTr("Not opened, because they are not files on this computer: %1").arg(root.session.refusedCount)
+                        visible: text !== ""
+                        text: {
+                            const parts = [];
+                            if (root.session.addedCount > 0)
+                                parts.push(qsTr("Added: %1").arg(root.session.addedCount));
+                            if (root.session.knownCount > 0)
+                                parts.push(qsTr("Already in the list: %1").arg(root.session.knownCount));
+                            if (root.session.emptyFolderCount > 0)
+                                parts.push(qsTr("Folders without readable photos: %1").arg(root.session.emptyFolderCount));
+                            if (root.session.refusedCount > 0)
+                                parts.push(qsTr("Not opened, because they are not files on this computer: %1").arg(root.session.refusedCount));
+                            return parts.join(". ");
+                        }
                     }
 
                     Label {

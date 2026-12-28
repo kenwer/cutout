@@ -278,7 +278,7 @@ def test_about_names_the_model_and_its_license(setup: Setup) -> None:
 
 
 def test_the_progress_fits_into_a_small_window(setup: Setup) -> None:
-    setup.window.resize(480, 320)
+    setup.window.resize(560, 320)
     setup.server.go_on.clear()
     setup.offer()
     setup.press(Key.Key_Return)
@@ -287,7 +287,7 @@ def test_the_progress_fits_into_a_small_window(setup: Setup) -> None:
 
     for text in ("Cancel download", "Export", "100%"):
         button = find_button(setup.window, text)
-        assert button.mapToScene(button.boundingRect().topRight()).x() <= 480
+        assert button.mapToScene(button.boundingRect().topRight()).x() <= 560
 
 
 # The code of the real app, but with a local server, another folder and a fake engine. It must never

@@ -9,7 +9,7 @@ from PySide6.QtCore import Property, QObject, QSizeF, QUrl, Signal, Slot
 from PySide6.QtQml import QmlElement
 
 from cutout.core.cutout_engine import CutoutEngine, EngineProblem, try_load
-from cutout.core.image_files import PHOTO_SUFFIXES
+from cutout.core.image_files import PHOTO_SUFFIXES, photos_in_folder
 from cutout.core.main_view import main_message
 from cutout.core.model_installer import ModelInstaller
 from cutout.core.session import Job, JobResult, Photo, PhotoState, Session
@@ -68,7 +68,7 @@ class SessionViewModel(QObject):
         self._exporter.photoOutdated.connect(self._reload)
         self._model = ModelViewModel(installer, self._workers)
         self._model.installed.connect(self.loadModel)
-        self._refused = 0
+        self._forget_opening()
 
     @property
     def tile_provider(self) -> TileProvider:
@@ -98,22 +98,36 @@ class SessionViewModel(QObject):
 
     @Slot(list)
     def open(self, urls: list[QUrl]) -> None:
-        """Add photos to the list."""
+        """Add photos and the photos in folders to the list."""
         paths = [Path(url.toLocalFile()) for url in urls if url.isLocalFile()]
+        photos: list[Path] = []
+        self._empty_folders = 0
+        for path in paths:
+            if path.is_dir():
+                found = photos_in_folder(path)
+                photos += found
+                self._empty_folders += not found
+            else:
+                photos.append(path)
+        count = self._get_count()
+        self._photos.add(photos)
         self._refused = len(urls) - len(paths)
-        self._photos.add(paths)
+        self._added = self._get_count() - count
+        self._known = len(photos) - self._added
         self._update()
 
     @Slot(int)
     def select(self, index: int) -> None:
         """Make a photo of the list the current one."""
         self._session.select(index)
+        self._forget_opening()
         self._update()
 
     @Slot(int)
     def step(self, distance: int) -> None:
         """Go up or down in the list."""
         self._session.step(distance)
+        self._forget_opening()
         self._update()
 
     @Slot()
@@ -128,8 +142,14 @@ class SessionViewModel(QObject):
         if self._exporter.is_active():
             return
         self._photos.clear()
-        self._refused = 0
+        self._forget_opening()
         self._update()
+
+    def _forget_opening(self) -> None:
+        self._added = 0
+        self._known = 0
+        self._empty_folders = 0
+        self._refused = 0
 
     def _on_engine_loaded(self, engine: CutoutEngine | EngineProblem) -> None:
         self._loading_engine = False
@@ -196,6 +216,15 @@ class SessionViewModel(QObject):
     def _get_model_problem(self) -> str:
         return self._problem.reason if self._problem else ""
 
+    def _get_added_count(self) -> int:
+        return self._added
+
+    def _get_known_count(self) -> int:
+        return self._known
+
+    def _get_empty_folder_count(self) -> int:
+        return self._empty_folders
+
     def _get_refused_count(self) -> int:
         return self._refused
 
@@ -234,7 +263,12 @@ class SessionViewModel(QObject):
     modelProblem = Property(str, _get_model_problem, notify=changed)
     # Whether the model has to be downloaded or chosen, as it is missing or damaged
     needsModelFile = Property(bool, _get_needs_model_file, notify=changed)
-    # How many of the last opened addresses are not files on this computer
+    # The result of the last opening, until the user goes to a photo or clears the list: how many
+    # photos are new, how many were already in the list, how many folders have no photos or cannot
+    # be read, and how many addresses are not files on this computer
+    addedCount = Property(int, _get_added_count, notify=changed)
+    knownCount = Property(int, _get_known_count, notify=changed)
+    emptyFolderCount = Property(int, _get_empty_folder_count, notify=changed)
     refusedCount = Property(int, _get_refused_count, notify=changed)
     hasImage = Property(bool, _get_has_image, notify=imageChanged)
     # Whether the image has a cutout that can be shown

@@ -170,7 +170,9 @@ def test_the_chosen_folder_is_used(qtbot: QtBot, export: Export) -> None:
     export.wait("Choose folder...")
     export.press(Key.Key_Return)
     (dialog,) = (
-        item for item in export.window.findChildren(QObject) if item.inherits("QQuickFolderDialog")
+        item
+        for item in export.window.findChildren(QObject)
+        if item.inherits("QQuickFolderDialog") and "PNGs" in item.property("title")
     )
     qtbot.waitUntil(lambda: dialog.property("visible"))
 
@@ -276,13 +278,13 @@ def right_end(item: QQuickItem) -> float:
 
 
 def test_long_lists_of_failures_scroll_in_a_small_window(export: Export, tmp_path: Path) -> None:
-    export.window.resize(480, 320)
+    export.window.resize(560, 320)
     missing = [QUrl.fromLocalFile(tmp_path / f"missing-{number}.jpg") for number in range(100)]
     export.session.open(missing)
     export.start()
     export.wait("Exporting: 101 of 103 done")
     # The status line has room for all of it.
-    assert right_end(find_button(export.window, "Cancel export")) <= 480
+    assert right_end(find_button(export.window, "Cancel export")) <= 560
     export.engine.allow(2)
     export.wait("Export finished")
     export.wait("! 101 failed")

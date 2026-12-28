@@ -224,7 +224,7 @@ def screenshot() -> int:
         engine.allow(len(paths))
         session.stop()
 
-        for name, size in {"model": (960, 640), "model-small": (480, 320)}.items():
+        for name, size in {"model": (960, 640), "model-small": (560, 320)}.items():
             with run_server() as server:
                 # The size of the real model, so that the dialogs show it
                 model = ModelVersion(server.url, MODEL.size, MODEL.sha256)
@@ -256,7 +256,7 @@ def screenshot() -> int:
                 save(session, window, f"{name}-error")
                 session.stop()
 
-        for name, size in {"export": (960, 640), "export-small": (480, 320)}.items():
+        for name, size in {"export": (960, 640), "export-small": (560, 320)}.items():
             target = Path(folder) / f"Specimens of {name}"
             target.mkdir()
             (target / "beetle_cutout.png").touch()

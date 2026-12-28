@@ -23,7 +23,7 @@ MM_PER_INCH = 25.4
 # Pixels that cropping leaves around the visible part of a cutout
 CROP_MARGIN = 16
 
-# Only for file dialogs. Reading recognizes the format from the content.
+# Only for file dialogs and folders. Reading recognizes the format from the content.
 PHOTO_SUFFIXES = (".jpg", ".jpeg", ".heic", ".heif", ".hif", ".png", ".tif", ".tiff")
 
 _VIPS_SIGNATURES = (b"\xff\xd8\xff", b"\x89PNG\r\n\x1a\n")
@@ -55,6 +55,18 @@ class PhotoError(Exception):
 
 class CutoutError(Exception):
     """A cutout cannot be exported. The message is a reason for the user, without the file name."""
+
+
+def photos_in_folder(folder: Path) -> list[Path]:
+    """Return the photos directly in a folder by name, or none if it cannot be read."""
+    with suppress(OSError):
+        # macOS puts hidden files like ._DSC01234.HIF next to the photos on some drives.
+        return sorted(
+            path
+            for path in folder.iterdir()
+            if path.suffix.lower() in PHOTO_SUFFIXES and not path.name.startswith(".")
+        )
+    return []
 
 
 def read_image(path: Path) -> pyvips.Image:

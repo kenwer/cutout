@@ -18,7 +18,9 @@ from model_server import no_installer
 from PySide6.QtCore import (
     QCoreApplication,
     QEvent,
+    QMetaObject,
     QMimeData,
+    QObject,
     QPoint,
     QPointF,
     QRect,
@@ -394,7 +396,7 @@ def test_clear_list_asks_first(qtbot: QtBot, three: Main) -> None:
     QTest.keyClick(three.window, Qt.Key.Key_Backtab)
     QTest.keyClick(three.window, Qt.Key.Key_Return)
     wait_for(qtbot, three, count=0, hasImage=False)
-    assert "Drop photos here, or open them." in visible_texts(three)
+    assert "Drop photos or a folder here, or open them." in visible_texts(three)
     assert rows(three) == {}
 
 
@@ -767,6 +769,47 @@ def test_failures_are_counted_and_a_click_goes_to_the_next(
         visited.append(current(main))
 
     assert visited == [1, 2, 1]
+
+
+def test_status_line_tells_how_many_photos_were_added(main: Main) -> None:
+    paths = [Path(f"/missing/{number}.png") for number in range(100)]
+
+    main.session.open(urls(paths[:69]))
+    assert "Added: 69" in visible_texts(main)
+    main.session.open(urls(paths))
+    assert "Added: 31. Already in the list: 69" in visible_texts(main)
+    main.session.select(5)
+    assert not any("Added" in text for text in visible_texts(main))
+
+
+def test_open_folder_adds_its_photos(qtbot: QtBot, main: Main, tmp_path: Path) -> None:
+    folder = tmp_path / "photos"
+    folder.mkdir()
+    write_photo(folder / "a.png", 30, 20)
+    (dialog,) = (
+        item
+        for item in main.window.findChildren(QObject)
+        if item.inherits("QQuickFolderDialog") and "Open" in item.property("title")
+    )
+
+    click_button(main, "Open folder")
+    qtbot.waitUntil(lambda: dialog.property("visible"))
+    dialog.setProperty("selectedFolder", QUrl.fromLocalFile(folder))
+    QMetaObject.invokeMethod(dialog, "accept")
+    qtbot.waitUntil(lambda: "Added: 1" in visible_texts(main))
+
+    main.session.open(urls([tmp_path]))
+    assert "Folders without readable photos: 1" in visible_texts(main)
+
+
+def test_buttons_fit_in_the_smallest_window(qtbot: QtBot, main: Main) -> None:
+    main.window.resize(main.window.minimumSize())
+    export = find_button(main, "Export")
+
+    def right_end() -> float:
+        return export.mapToScene(export.boundingRect().topRight()).x()
+
+    qtbot.waitUntil(lambda: right_end() <= main.window.minimumWidth())
 
 
 def test_long_list_only_creates_the_visible_rows(main: Main) -> None:

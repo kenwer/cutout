@@ -11,6 +11,9 @@
 - Macs with less than 32 GB of memory compute cutouts on the CPU, which is slower but needs less memory
 - HEIF photos that describe their colors without an ICC profile, such as HLG, PQ and Display P3, have the right colors on the screen and in the PNG
 - The app downloads the cutout model after you have accepted its licenses, or copies it from a file
+- Folders can be dropped on the window or opened with "Open folder", which adds all photos in them
+- Cmd+A selects all files in the file dialogs on macOS
+- The status line says how many photos were added, and how many were already in the list
 - "About" shows the version, the source of the cutout model and its licenses
 - [Dev] Project scaffold with an empty main window
 - [Dev] Standalone app build with Nuitka, tested on macOS

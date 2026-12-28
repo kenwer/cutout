@@ -229,6 +229,39 @@ def test_addresses_from_the_internet_are_refused(qtbot: QtBot, start: Open, tmp_
     assert session.property("refusedCount") == 0
 
 
+def test_opening_tells_how_many_photos_are_new(qtbot: QtBot, start: Open, tmp_path: Path) -> None:
+    session = start(FakeEngine)
+    photos = [save_photo(tmp_path / f"{number}.png") for number in range(3)]
+
+    def counts() -> tuple[int, int]:
+        return session.property("addedCount"), session.property("knownCount")
+
+    session.open(photos[:2])
+    assert counts() == (2, 0)
+    session.open(photos)
+    assert counts() == (1, 2)
+    session.step(1)
+    assert counts() == (0, 0)
+
+
+def test_folders_and_photos_can_be_opened_together(
+    qtbot: QtBot, start: Open, tmp_path: Path
+) -> None:
+    folder, empty = tmp_path / "folder", tmp_path / "empty"
+    folder.mkdir()
+    empty.mkdir()
+    save_photo(folder / "b.png")
+    save_photo(folder / "c.png")
+    session = start(FakeEngine)
+
+    session.open([save_photo(tmp_path / "a.png"), *map(QUrl.fromLocalFile, (folder, empty))])
+
+    assert (session.property("addedCount"), session.property("emptyFolderCount")) == (3, 1)
+    session.step(1)
+    assert session.property("currentName") == "b.png"
+    assert session.property("emptyFolderCount") == 0
+
+
 def test_file_dialog_shows_camera_names(qtbot: QtBot, start: Open) -> None:
     patterns = start(FakeEngine).property("filePatterns").split()
 
