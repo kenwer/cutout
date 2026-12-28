@@ -162,10 +162,11 @@ def test_a_folder_has_to_be_chosen_first(export: Export) -> None:
         for item in visible_items(export.window)
         if item.inherits("QQuickButton") and item.property("text") == "Export"
     ]
-    # The one in the dialog, as the one in the window is behind it
-    assert sorted(buttons) == [False, True]
+    # The one in the dialog has no folder, and the one in the window is behind the dialog.
+    assert buttons == [False, False]
     export.press(Key.Key_Escape)
     export.wait("No folder chosen", visible=False)
+    assert find_button(export.window, "Export").isEnabled()
 
 
 def test_the_chosen_folder_is_used(qtbot: QtBot, export: Export) -> None:

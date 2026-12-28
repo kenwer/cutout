@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Dialogs
 import Cutout
 
@@ -9,16 +10,19 @@ Item {
     required property ModelViewModel model
     required property string source
     required property string markdown
+    // Whether any dialog of the window is open
+    required property bool blocked
+    // Whether the cutouts need a model file, because it is missing or damaged
+    required property bool needsModel
+    readonly property alias offerAction: getAction
+    readonly property alias cancelAction: cancelModelAction
+    readonly property bool dialogIsOpen: offerDialog.visible || licenseDialog.visible || fileDialog.visible
     // An own property, because all values of the model share one signal
     readonly property string problem: model.problem
     // Wrapping text cannot find its height for the width of 0 that comes before the first layout.
     readonly property real dialogWidth: width > 0 ? Math.min(460, width - 32) : 460
     // What follows when the license is accepted
     property bool wantsFile: false
-
-    function offer(): void {
-        offerDialog.open();
-    }
 
     function askForLicense(file: bool): void {
         wantsFile = file;
@@ -38,6 +42,22 @@ Item {
     onProblemChanged: {
         if (problem)
             offerDialog.open();
+    }
+
+    Action {
+        id: getAction
+
+        text: qsTr("Get the model...")
+        enabled: !root.blocked && root.needsModel && !root.model.active
+        onTriggered: offerDialog.open()
+    }
+
+    Action {
+        id: cancelModelAction
+
+        text: root.model.copying ? qsTr("Cancel copying") : qsTr("Cancel download")
+        enabled: !root.blocked && root.model.active && !root.model.canceling
+        onTriggered: root.model.cancel()
     }
 
     ModelOfferDialog {

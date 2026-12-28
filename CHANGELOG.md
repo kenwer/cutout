@@ -14,6 +14,7 @@
 - Folders can be dropped on the window or opened with "Open folder", which adds all photos in them
 - Cmd+A selects all files in the file dialogs on macOS
 - The status line says how many photos were added, and how many were already in the list
+- A menu bar with all commands and their shortcuts
 - "About" shows the version, the source of the cutout model and its licenses
 - [Dev] Project scaffold with an empty main window
 - [Dev] Standalone app build with Nuitka, tested on macOS

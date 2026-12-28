@@ -12,7 +12,16 @@ ApplicationWindow {
     required property SessionViewModel session
     // While the key O or the button is held. Every way to lose the focus ends it, because the
     // release may then go to another window or a dialog.
-    property bool showsOriginal: false
+    property bool holdsOriginal: false
+    readonly property bool showsOriginal: holdsOriginal || keepOriginalAction.checked
+    // The menus of macOS stay usable while a dialog is open, so the actions check this themselves.
+    readonly property bool dialogIsOpen: openDialog.dialogIsOpen || openFolderDialog.dialogIsOpen || clearDialog.visible || aboutDialog.visible || exportFlow.dialogIsOpen || modelFlow.dialogIsOpen
+
+    // A menu cannot be held, so its command stays on until it is chosen again or a hold ends.
+    function releaseOriginal(): void {
+        holdsOriginal = false;
+        keepOriginalAction.checked = false;
+    }
 
     width: 960
     height: 640
@@ -20,19 +29,25 @@ ApplicationWindow {
     minimumHeight: 320
     visible: true
     title: app.title
-    // Only macOS has a menu bar outside the window. Its file dialogs need this menu for Cmd+A.
-    menuBar: MenuBar {
-        visible: Qt.platform.pluginName === "cocoa"
-
-        Menu {
-            title: qsTr("Edit")
-
-            // Qt connects it to the command of macOS by this text.
-            Action {
-                text: qsTr("Select All")
-                shortcut: StandardKey.SelectAll
-            }
-        }
+    menuBar: MainMenu {
+        openPhotos: openAction
+        openFolder: openFolderAction
+        exportAll: exportFlow.action
+        cancelExport: exportFlow.cancelAction
+        clearList: clearAction
+        keepOriginal: keepOriginalAction
+        nextBackground: nextBackgroundAction
+        fit: fitAction
+        actualSize: actualSizeAction
+        previousPhoto: previousPhotoAction
+        nextPhoto: nextPhotoAction
+        nextFailed: nextFailedAction
+        getModel: modelFlow.offerAction
+        cancelModel: modelFlow.cancelAction
+        about: aboutAction
+        backgrounds: backgroundModel
+        blocked: root.dialogIsOpen
+        onQuitRequested: root.close()
     }
     onClosing: close => close.accepted = exportFlow.confirmClosing()
 
@@ -55,6 +70,7 @@ ApplicationWindow {
 
         text: qsTr("Open")
         shortcut: "Ctrl+O"
+        enabled: !root.dialogIsOpen
         onTriggered: openDialog.open()
     }
 
@@ -63,6 +79,7 @@ ApplicationWindow {
 
         text: qsTr("Open folder")
         shortcut: "Ctrl+Shift+O"
+        enabled: !root.dialogIsOpen
         onTriggered: openFolderDialog.open()
     }
 
@@ -70,7 +87,7 @@ ApplicationWindow {
         id: clearAction
 
         text: qsTr("Clear list")
-        enabled: root.session.count > 0 && !root.session.exporter.active
+        enabled: !root.dialogIsOpen && root.session.count > 0 && !root.session.exporter.active
         onTriggered: clearDialog.open()
     }
 
@@ -78,27 +95,34 @@ ApplicationWindow {
         id: aboutAction
 
         text: qsTr("About")
+        enabled: !root.dialogIsOpen
         onTriggered: aboutDialog.open()
     }
 
     // The keys work wherever the focus is, so the list itself does not handle them.
     Action {
+        id: previousPhotoAction
+
+        text: qsTr("Previous photo")
         shortcut: "Up"
-        enabled: root.session.count > 0
+        enabled: !root.dialogIsOpen && root.session.count > 0
         onTriggered: root.session.step(-1)
     }
 
     Action {
+        id: nextPhotoAction
+
+        text: qsTr("Next photo")
         shortcut: "Down"
-        enabled: root.session.count > 0
+        enabled: !root.dialogIsOpen && root.session.count > 0
         onTriggered: root.session.step(1)
     }
 
     Action {
         id: nextFailedAction
 
-        text: qsTr("%1 failed").arg(root.session.failedCount)
-        enabled: root.session.failedCount > 0
+        text: qsTr("Next failed photo")
+        enabled: !root.dialogIsOpen && root.session.failedCount > 0
         onTriggered: root.session.selectNextFailed()
     }
 
@@ -107,7 +131,7 @@ ApplicationWindow {
 
         text: qsTr("Fit")
         shortcut: "Ctrl+0"
-        enabled: root.session.hasImage
+        enabled: !root.dialogIsOpen && root.session.hasImage
         onTriggered: photoView.fit()
     }
 
@@ -116,17 +140,34 @@ ApplicationWindow {
 
         text: qsTr("100%")
         shortcut: "Ctrl+1"
-        enabled: root.session.hasImage
+        enabled: !root.dialogIsOpen && root.session.hasImage
         onTriggered: photoView.showActualSize()
     }
 
+    Action {
+        id: keepOriginalAction
+
+        // The key is in the text, because it is no shortcut that a menu could show.
+        text: qsTr("Show original (hold %1)").arg(app.shortcutText("O"))
+        checkable: true
+        enabled: !root.dialogIsOpen && (root.session.hasCutout || checked)
+    }
+
+    Action {
+        id: nextBackgroundAction
+
+        text: qsTr("Next background (%1)").arg(app.shortcutText(backgroundShortcut.sequence))
+        enabled: !root.dialogIsOpen
+        onTriggered: backgroundModel.next()
+    }
+
+    // Not in the action, which would repeat while the key is held and make the photo flash
     Shortcut {
         id: backgroundShortcut
 
         sequence: "B"
-        // Holding the key would make the photo flash.
         autoRepeat: false
-        onActivated: backgroundModel.next()
+        onActivated: nextBackgroundAction.trigger()
     }
 
     FreshDialog {
@@ -157,7 +198,10 @@ ApplicationWindow {
         // Not in the dialog, because it has no parent until it opens
         width: Math.min(400, root.width - 32)
         count: root.session.count
-        onAccepted: root.session.clear()
+        onAccepted: {
+            root.session.clear();
+            root.releaseOriginal();
+        }
     }
 
     AboutDialog {
@@ -177,17 +221,17 @@ ApplicationWindow {
         // Also false while another window is active
         onActiveFocusChanged: {
             if (!activeFocus)
-                root.showsOriginal = false;
+                root.holdsOriginal = false;
         }
         Keys.onPressed: event => {
             event.accepted = event.key === Qt.Key_O && event.modifiers === Qt.NoModifier;
             if (event.accepted && !event.isAutoRepeat)
-                root.showsOriginal = true;
+                root.holdsOriginal = true;
         }
         Keys.onReleased: event => {
             event.accepted = event.key === Qt.Key_O;
             if (event.accepted && !event.isAutoRepeat)
-                root.showsOriginal = false;
+                root.releaseOriginal();
         }
 
         ColumnLayout {
@@ -280,7 +324,7 @@ ApplicationWindow {
                             y: root.session.hasImage ? parent.height - height - 16 : (parent.height - height) / 2
                             width: Math.min(implicitWidth, parent.width - 32)
                             session: root.session
-                            onModelRequested: modelFlow.offer()
+                            onModelRequested: modelFlow.offerAction.trigger()
                         }
                     }
 
@@ -343,7 +387,12 @@ ApplicationWindow {
                                 // It stays enabled while it is held, also if the next photo has no cutout.
                                 enabled: root.session.hasCutout || root.showsOriginal
                                 down: root.showsOriginal
-                                onPressedChanged: root.showsOriginal = pressed
+                                onPressedChanged: {
+                                    if (pressed)
+                                        root.holdsOriginal = true;
+                                    else
+                                        root.releaseOriginal();
+                                }
                             }
 
                             ActionButton {
@@ -388,6 +437,7 @@ ApplicationWindow {
                         id: nextFailedButton
 
                         action: nextFailedAction
+                        text: qsTr("%1 failed").arg(root.session.failedCount)
                         visible: root.session.failedCount > 0
                         Accessible.description: qsTr("Go to the next failed photo")
                         ToolTip.visible: hovered || visualFocus
@@ -444,6 +494,7 @@ ApplicationWindow {
 
         anchors.fill: parent
         exporter: root.session.exporter
+        blocked: root.dialogIsOpen
         onClosingConfirmed: root.close()
     }
 
@@ -452,6 +503,8 @@ ApplicationWindow {
 
         anchors.fill: parent
         model: root.session.model
+        blocked: root.dialogIsOpen
+        needsModel: root.session.needsModelFile
         source: app.modelPage
         markdown: app.modelLicense
     }
