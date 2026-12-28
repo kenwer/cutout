@@ -6,6 +6,7 @@
 - [Development commands](#development-commands)
 - [Cutout model](#cutout-model)
 - [Build a standalone app](#build-a-standalone-app)
+- [GitHub workflows](#github-workflows)
 - [Code layout](#code-layout)
 
 <!--TOC-->
@@ -43,12 +44,16 @@ The tests of the download use a server on this computer. `tests/conftest.py` sto
 On macOS, CoreML keeps a converted copy of the model (2.4 GB) in `~/Library/Caches/cutout/coreml`. macOS itself caches another 1.2 GB, for the packaged app in `~/Library/Caches/de.ken.cutout`. Both can be deleted at any time and are then made again.
 
 ## Build a standalone app
-`uv run poe build` compiles the app with [Nuitka](https://nuitka.net) for the platform it runs on. It needs a C compiler: the Xcode Command Line Tools on macOS, Visual Studio with the C++ workload on Windows, or GCC and `patchelf` on Linux.
+`uv run poe build` compiles the app with [Nuitka](https://nuitka.net) for the platform it runs on. It needs a C compiler: the Xcode Command Line Tools on macOS, Visual Studio with the C++ workload on Windows, or GCC on Linux.
 
-Check the image libraries, `onnxruntime`, zstd, the certificates for the download and the licenses of the model in the finished app with its `--self-test` option, on macOS:
-```
-dist/Cutout.app/Contents/MacOS/cutout-app --self-test
-```
+Check the image libraries, `onnxruntime`, zstd, the certificates for the download and the licenses of the model in the finished app with its `--self-test` option:
+
+| Platform | Command |
+| --- | --- |
+| macOS | `dist/Cutout.app/Contents/MacOS/cutout-app --self-test` |
+| Windows | `dist\Cutout\Cutout.exe --self-test` |
+| Linux | `dist/Cutout/Cutout --self-test` |
+
 The files it reads are made by `tools/make_self_test_images.py` and `tools/make_self_test_model.py`.
 
 The `--measure` option computes the mask of one photo twice with the [cutout model](#cutout-model), and prints the time and memory of each step. It only works on macOS so far. Like the app, it uses the GPU, or the CPU on Macs with less than 32 GB of memory. `--cpu` and `--gpu` choose one of them:
@@ -57,7 +62,23 @@ dist/Cutout.app/Contents/MacOS/cutout-app --measure photo.jpg --cpu
 ```
 The memory is the "peak memory footprint" of `/usr/bin/time -l`, which includes memory of the GPU. 1 GB is 10^9 bytes. The first start takes longer, because CoreML converts the model.
 
-The result is `dist/Cutout.app` on macOS and the folder `dist/Cutout` on Windows and Linux. The build has only been tested on macOS (Apple Silicon) so far. There are no installers yet.
+The result is `dist/Cutout.app` on macOS and the folder `dist/Cutout` on Windows and Linux. There are no installers yet. The build is tested on macOS (arm64), Windows (x86_64) and Ubuntu 24.04 (x86_64 and arm64). The Linux app needs glibc 2.38 or later.
+
+## GitHub workflows
+| Workflow | Content |
+| --- | --- |
+| `test.yml` | Static checks and tests on all platforms |
+| `build.yml` | Builds the app on all platforms and runs its self-test. `tools/drive_app.py` then uses it with real key events on Windows and Linux, checks its commands and takes pictures, light and dark |
+
+They run on `main` and for pull requests. To try a change before that, push it to a branch that starts only what you need, and delete the branch afterwards:
+
+| Branch | Workflows |
+| --- | --- |
+| `tmp/<name>-test` | Test |
+| `tmp/<name>-build` | Build |
+| `tmp/<name>-all` | Both |
+
+A new push to such a branch cancels its previous run. The apps and pictures are kept for 7 days.
 
 ## Code layout
 | Path | Content |
