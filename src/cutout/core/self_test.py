@@ -159,12 +159,50 @@ def check_libraries() -> list[str]:
 
 def loaded_libraries() -> list[Path]:
     """Return the paths of all native libraries in this process."""
-    if sys.platform != "darwin":
-        raise NotImplementedError(f"Cannot list the loaded libraries on {sys.platform} yet")
+    if sys.platform == "win32":
+        return _loaded_on_windows()
+    if sys.platform == "linux":
+        # Also lists other files that are mapped into memory, which does no harm here.
+        lines = Path("/proc/self/maps").read_text().splitlines()
+        columns = (line.split(maxsplit=5) for line in lines)
+        names = dict.fromkeys(column[5] for column in columns if len(column) == 6)
+        return [Path(name) for name in names if name.startswith("/")]
     process = ctypes.CDLL(None)
     process._dyld_get_image_name.restype = ctypes.c_char_p
     names = (process._dyld_get_image_name(index) for index in range(process._dyld_image_count()))
     return [Path(name.decode()) for name in names if name]
+
+
+if sys.platform == "win32":
+
+    def _loaded_on_windows() -> list[Path]:
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        # Without these types, ctypes cuts handles to 32 bit.
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        list_modules = kernel.K32EnumProcessModules
+        list_modules.argtypes = [
+            wintypes.HANDLE,
+            ctypes.POINTER(wintypes.HMODULE),
+            wintypes.DWORD,
+            ctypes.POINTER(wintypes.DWORD),
+        ]
+        kernel.GetModuleFileNameW.argtypes = [wintypes.HMODULE, wintypes.LPWSTR, wintypes.DWORD]
+
+        modules = (wintypes.HMODULE * 4096)()
+        needed = wintypes.DWORD()
+        size = ctypes.sizeof(modules)
+        if not list_modules(kernel.GetCurrentProcess(), modules, size, ctypes.byref(needed)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        count = min(needed.value, size) // ctypes.sizeof(wintypes.HMODULE)
+        # The longest path that Windows supports
+        name = ctypes.create_unicode_buffer(32768)
+        return [
+            Path(name.value)
+            for module in modules[:count]
+            if kernel.GetModuleFileNameW(module, name, len(name))
+        ]
 
 
 def run() -> int:

@@ -1,0 +1,128 @@
+name: Build
+
+on:
+  push:
+    # tmp/ is for trying a change on all platforms before it is on main
+    branches: ["main", "tmp/**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      # Every uv command fails on a uv.lock that is out of date instead of re-locking
+      UV_LOCKED: "1"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS (arm64)
+            artifact: Cutout-macos-arm64
+            folder: Cutout.app
+            program: Contents/MacOS/cutout-app
+          - os: windows-latest
+            name: Windows (x86_64)
+            artifact: Cutout-windows-x86_64
+            folder: Cutout
+            program: Cutout.exe
+          # Pinned, because the app needs a glibc at least as new as the one of the build
+          - os: ubuntu-24.04
+            name: Linux (x86_64)
+            artifact: Cutout-linux-x86_64
+            folder: Cutout
+            program: Cutout
+          - os: ubuntu-24.04-arm
+            name: Linux (arm64)
+            artifact: Cutout-linux-aarch64
+            folder: Cutout
+            program: Cutout
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup environment
+        uses: ./.github/actions/setup-env
+
+      - name: Build
+        run: uv run poe build
+
+      - name: Self-test
+        shell: bash
+        run: '"dist/${{ matrix.folder }}/${{ matrix.program }}" --self-test'
+
+      # An artifact alone would lose the links and the permission to run the program.
+      - name: Pack
+        shell: bash
+        run: tar -cf Cutout.tar -C dist "${{ matrix.folder }}"
+
+      - name: Upload the app
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: Cutout.tar
+          retention-days: 7
+
+  # In new jobs, where neither Qt nor the image libraries are installed
+  window:
+    name: Window (${{ matrix.name }})
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The server editions of Windows 10 and 11
+          - os: windows-2022
+            name: Windows Server 2022
+            artifact: Cutout-windows-x86_64
+            program: Cutout/Cutout.exe
+          - os: windows-2025
+            name: Windows Server 2025
+            artifact: Cutout-windows-x86_64
+            program: Cutout/Cutout.exe
+          - os: ubuntu-24.04
+            name: Linux (x86_64)
+            artifact: Cutout-linux-x86_64
+            program: Cutout/Cutout
+          - os: ubuntu-24.04-arm
+            name: Linux (arm64)
+            artifact: Cutout-linux-aarch64
+            program: Cutout/Cutout
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Install a desktop
+        if: runner.os == 'Linux'
+        run: |
+          sudo timeout 5m sh -c 'apt-get update -q && apt-get install -y xvfb openbox xdotool xdg-desktop-portal-gtk gsettings-desktop-schemas libglib2.0-bin fonts-noto-core libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-cursor0 libxcb-util1 libxcb-render-util0 libxcb-image0 libxcb-shape0 libxcb-xkb1 libxcb-icccm4 libxcb-keysyms1'
+
+      - name: Download the app
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.artifact }}
+
+      - name: Unpack
+        shell: bash
+        run: tar -xf Cutout.tar
+
+      - name: Self-test
+        shell: bash
+        run: '"${{ matrix.program }}" --self-test'
