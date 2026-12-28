@@ -2,8 +2,9 @@ name: Build
 
 on:
   push:
-    # tmp/ is for trying a change on all platforms before it is on main
-    branches: ["main", "tmp/**"]
+    # The others are for trying a change on all platforms before it is on main. tmp/*-test and
+    # tmp/*-build start one workflow, and tmp/*-all both.
+    branches: ["main", "tmp/*-build", "tmp/*-all"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -11,6 +12,7 @@ on:
 permissions:
   contents: read
 
+# A new push to another branch than main replaces the run of the previous one.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -112,7 +114,7 @@ jobs:
       - name: Install a desktop
         if: runner.os == 'Linux'
         run: |
-          sudo timeout 5m sh -c 'apt-get update -q && apt-get install -y xvfb openbox xdotool xdg-desktop-portal-gtk gsettings-desktop-schemas libglib2.0-bin fonts-noto-core libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-cursor0 libxcb-util1 libxcb-render-util0 libxcb-image0 libxcb-shape0 libxcb-xkb1 libxcb-icccm4 libxcb-keysyms1'
+          sudo timeout 5m sh -c 'apt-get update -q && apt-get install -y xvfb openbox xdotool x11-utils libgtk-3-0t64 fonts-noto-core libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-cursor0 libxcb-util1 libxcb-render-util0 libxcb-image0 libxcb-shape0 libxcb-xkb1 libxcb-icccm4 libxcb-keysyms1'
 
       - name: Download the app
         uses: actions/download-artifact@v8
@@ -126,3 +128,21 @@ jobs:
       - name: Self-test
         shell: bash
         run: '"${{ matrix.program }}" --self-test'
+
+      # Real key events on a real screen, because the menu bar and the styles need one
+      - name: Use the app
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x900x24" bash -c 'openbox & sleep 1; "$@"' _ uv run --script tools/drive_app.py "${{ matrix.program }}" pictures
+          else
+            uv run --script tools/drive_app.py "${{ matrix.program }}" pictures
+          fi
+
+      - name: Upload the pictures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: Pictures ${{ matrix.name }}
+          path: pictures
+          retention-days: 7

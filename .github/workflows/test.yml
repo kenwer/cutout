@@ -2,8 +2,9 @@ name: Test
 
 on:
   push:
-    # tmp/ is for trying a change on all platforms before it is on main
-    branches: ["main", "tmp/**"]
+    # The others are for trying a change on all platforms before it is on main. tmp/*-test and
+    # tmp/*-build start one workflow, and tmp/*-all both.
+    branches: ["main", "tmp/*-test", "tmp/*-all"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
@@ -11,6 +12,7 @@ on:
 permissions:
   contents: read
 
+# A new push to another branch than main replaces the run of the previous one.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}

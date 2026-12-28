@@ -49,7 +49,7 @@ def platform_options() -> list[str]:
     else:
         # Nuitka would run strip on all libraries. binutils cannot handle the libvips that the wheel
         # for x86_64 contains, because patchelf has moved parts of it, and may damage it. The wheels
-        # hardly contain symbols anyway. main strips the program itself.
+        # hardly contain symbols anyway. The linker strips the program itself, see main.
         options += [f"--output-filename={APP_NAME}", "--unstripped"]
     return options
 
