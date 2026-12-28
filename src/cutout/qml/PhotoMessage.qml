@@ -3,12 +3,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Cutout
 
-// Says why the current photo has no cutout, or what is being done
+// Says why the current photo has no cutout, or what is being done. Without photos, it invites to open some.
 Pane {
     id: root
 
     required property SessionViewModel session
-    required property Action addFolder
     readonly property ModelViewModel model: session.model
     readonly property bool isAboutModel: [SessionViewModel.NoPhotos, SessionViewModel.ModelMissing, SessionViewModel.ModelFailed].includes(session.message)
     // Whether the status line has to say what is wrong with the model. Not while a photo is loading,
@@ -17,7 +16,7 @@ Pane {
     // Whether the message can offer to get the model, or say how far that is
     readonly property bool needsModel: session.needsModelFile && isAboutModel
     readonly property bool offersModel: needsModel && !model.active
-    readonly property bool offersFolder: session.message === SessionViewModel.NoPhotos
+    readonly property bool invites: session.message === SessionViewModel.NoPhotos
     readonly property bool busy: {
         switch (session.message) {
         case SessionViewModel.Loading:
@@ -66,7 +65,9 @@ Pane {
     visible: session.message !== SessionViewModel.Nothing
     padding: 12
 
+    // The text of the invitation is readable without it, because there is no photo behind it.
     background: Rectangle {
+        visible: !root.invites
         color: root.palette.window
         border.color: root.palette.mid
         radius: 6
@@ -91,6 +92,7 @@ Pane {
                 horizontalAlignment: root.busy ? Text.AlignLeft : Text.AlignHCenter
                 wrapMode: Text.Wrap
                 textFormat: Text.PlainText
+                opacity: root.invites ? 0.65 : 1
                 text: root.text
             }
 
@@ -102,7 +104,7 @@ Pane {
                 textFormat: Text.PlainText
                 text: {
                     const parts = [];
-                    if (root.session.message === SessionViewModel.NoPhotos && root.session.modelProblem && !root.model.active)
+                    if (root.invites && root.session.modelProblem && !root.model.active)
                         parts.push(qsTr("%1.").arg(root.session.modelProblem));
                     if (root.offersModel && root.model.canceled)
                         parts.push(qsTr("You canceled it."));
@@ -110,22 +112,11 @@ Pane {
                 }
             }
 
-            RowLayout {
+            Button {
                 Layout.alignment: Qt.AlignHCenter
-                // Not from the buttons, which count as hidden while the row is
-                visible: root.offersFolder || root.offersModel
-                spacing: 8
-
-                Button {
-                    visible: root.offersFolder
-                    action: root.addFolder
-                }
-
-                Button {
-                    visible: root.offersModel
-                    text: qsTr("Get the model...")
-                    onClicked: root.modelRequested()
-                }
+                visible: root.offersModel
+                text: qsTr("Get the model...")
+                onClicked: root.modelRequested()
             }
         }
     }

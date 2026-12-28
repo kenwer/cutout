@@ -30,11 +30,12 @@
 
 ### Changed
 
-- The controls for looking at the photo are directly above it. Photos are added and exported from the File menu, and an empty window has a button that adds a folder
+- The controls for looking at the photo are directly above it. Photos are added and exported from the File menu, and an empty window says so in a subtle text
 - The name of the current photo is in the status line, and the list of photos can be made wider
 - While an export runs, the status line shows a progress bar and a red button that cancels it
 - The selected photo has the highlight color of the system, and the area around the photo is a neutral gray
 - The smallest window is now 640 x 400
+- The status line is lower on macOS
 - Buttons, dialogs and colors look native on macOS, Windows and Linux
 - "Add photos..." and "Add folder..." start in the folder of the last photos, and the export dialog in the last export folder
 - Clearer messages: how many PNGs already exist, how many photos were not exported because of canceling, the name of the export folder, and a missing model only once

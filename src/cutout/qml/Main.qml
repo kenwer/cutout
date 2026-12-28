@@ -392,7 +392,6 @@ ApplicationWindow {
                             y: root.session.hasImage ? parent.height - height - 16 : (parent.height - height) / 2
                             width: Math.min(implicitWidth, parent.width - 32)
                             session: root.session
-                            addFolder: addFolderAction
                             onModelRequested: modelFlow.offerAction.trigger()
                         }
                     }
@@ -402,6 +401,9 @@ ApplicationWindow {
             StatusLine {
                 Layout.fillWidth: true
                 Layout.margins: 8
+                // The macOS style adds its own space around the button whose height is always reserved.
+                Layout.topMargin: hasMacStyle ? 0 : 8
+                Layout.bottomMargin: hasMacStyle ? 0 : 8
                 session: root.session
                 nextFailed: nextFailedAction
                 cancelExport: exportFlow.cancelAction

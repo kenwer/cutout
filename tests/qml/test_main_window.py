@@ -859,18 +859,22 @@ def test_status_line_tells_how_many_photos_were_added(main: Main) -> None:
     assert not any("Added" in text for text in visible_texts(main))
 
 
-def test_button_without_photos_adds_a_folder(qtbot: QtBot, main: Main, tmp_path: Path) -> None:
+def test_added_folder_replaces_the_invitation(qtbot: QtBot, main: Main, tmp_path: Path) -> None:
     folder = tmp_path / "photos"
     folder.mkdir()
     write_photo(folder / "a.png", 30, 20)
 
-    click_button(main, "Add folder...")
+    invitation = "Drop photos or a folder here, or add them in the File menu."
+    assert invitation in visible_texts(main)
+    assert "Add folder..." not in visible_texts(main)
+
+    MenuBar(qtbot, main.window).choose("&File", "Add folder...")
     qtbot.waitUntil(lambda: bool(open_dialogs(main.window, "QQuickFolderDialog")))
     (dialog,) = open_dialogs(main.window, "QQuickFolderDialog")
     dialog.setProperty("selectedFolder", QUrl.fromLocalFile(folder))
     QMetaObject.invokeMethod(dialog, "accept")
     qtbot.waitUntil(lambda: "Added: 1" in visible_texts(main))
-    assert "Add folder..." not in visible_texts(main)
+    assert invitation not in visible_texts(main)
 
     main.session.open(urls([tmp_path]))
     assert "Folders without readable photos: 1" in visible_texts(main)
