@@ -25,14 +25,14 @@ type Color = tuple[int, int, int]
 
 # The area around the photo, see Main.qml
 PHOTO_AREA = {"light": (0xB4, 0xB4, 0xB4), "dark": (0x4A, 0x4A, 0x4A)}
+FOLDER = "more"
 # The background of each photo that this script makes
-PHOTOS = {"beetle.png": (0xDC, 0xD6, 0xC4), "moth.png": (0xC4, 0xD0, 0xDC)}
-NOT_A_PHOTO = "notes.jpg"
+PHOTOS = {"beetle.png": (0xDC, 0xD6, 0xC4), f"{FOLDER}/moth.png": (0xC4, 0xD0, 0xDC)}
 MIN_PHOTO_HEIGHT = 240
 # The commands by the letter of their menu, without those that need the cutout model
 MENUS = {
     "f": ["Add photos", "Add folder", "Quit"],
-    "e": ["Clear list"],
+    "e": ["Show in file manager", "Copy filename", "Clear list"],
     "v": [
         *("Background", "Zoom in", "Zoom out", "Fit", "100%"),
         *("Previous photo", "Next photo", "Next failed photo"),
@@ -52,7 +52,7 @@ if sys.platform == "win32":
     USER32.SetProcessDpiAwarenessContext(-4)
 
     KEYS = {"alt": 0x12, "ctrl": 0x11, "shift": 0x10, "Return": 0x0D, "Escape": 0x1B}
-    KEYS |= {"Tab": 0x09, "Down": 0x28, "win": 0x5B}
+    KEYS |= {"Tab": 0x09, "Down": 0x28, "F4": 0x73, "win": 0x5B}
     # Windows wants to know it for these keys.
     EXTENDED = {"Down", "win"}
     KEY_UP, KEY_EXTENDED = 2, 1
@@ -123,6 +123,10 @@ if sys.platform == "win32":
                 USER32.keybd_event(KEYS["shift"], 0, KEY_UP, 0)
             time.sleep(0.01)
 
+    def copied_text() -> str:
+        command = ["powershell", "-NoProfile", "-Command", "Get-Clipboard"]
+        return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+
     def enter_path(path: Path) -> None:
         """Type a path in the file dialog, where the field for it has the focus."""
         write(str(path))
@@ -170,6 +174,9 @@ else:
         """Type a text."""
         run("xdotool", "type", "--delay", 20, text)
 
+    def copied_text() -> str:
+        return run("xclip", "-selection", "clipboard", "-out")
+
     def enter_path(path: Path) -> None:
         """Type a path in the file dialog, after opening the field for it."""
         press("ctrl+l")
@@ -185,14 +192,17 @@ def wait_until(condition: Callable[[], bool], what: str) -> None:
 
 
 def draw_photos(folder: Path) -> None:
-    """Make two photos and a file that is not a photo."""
+    """Make a photo, and a folder with another one and a file that is not a photo."""
+    # The folder is not the one of the first photo, where the dialog of Windows starts. It would
+    # stay open after the path of that one is typed.
+    (folder / FOLDER).mkdir()
     for name, background in PHOTOS.items():
         image = Image.new("RGB", (1800, 1200), background)
         draw = ImageDraw.Draw(image)
         draw.ellipse((430, 350, 1270, 850), fill="#5b3420", outline="#2b1d14", width=12)
         draw.ellipse((1210, 500, 1430, 700), fill="#5b3420", outline="#2b1d14", width=12)
         image.save(folder / name)
-    (folder / NOT_A_PHOTO).write_text("not a photo")
+    (folder / FOLDER / "notes.jpg").write_text("not a photo")
 
 
 def expect(condition: bool, what: str) -> None:
@@ -308,7 +318,7 @@ class Session:
         self.open("Add photos", photos / "beetle.png")
         expect(self.shows(beetle), "the beetle")
         self.save("photo")
-        self.open("Add folder", photos)
+        self.open("Add folder", photos / FOLDER)
         self.save("photos")
 
         checkered = self.settle()
@@ -338,6 +348,16 @@ class Session:
         expect(self.shows(moth) and not self.shows(beetle), "the moth")
         self.choose("Previous photo")
         expect(self.shows(beetle) and not self.shows(moth), "the beetle again")
+
+        self.choose("Copy filename")
+        wait_until(lambda: copied_text() == "beetle.png", "the filename is copied")
+        self.choose("Show in file manager")
+        wait_until(lambda: active_window() != self.window, "the file manager opens")
+        # It loads its content after that.
+        time.sleep(5)
+        self.save("Show in file manager")
+        press("alt+F4")
+        wait_until(lambda: active_window() == self.window, "the file manager closes")
 
         place(self.window, 100, 100)
         self.save("smallest")
