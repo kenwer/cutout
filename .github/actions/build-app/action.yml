@@ -1,0 +1,36 @@
+name: Build app
+description: Build the app, run its self-test and upload it. Needs setup-env before it.
+
+inputs:
+  folder:
+    description: What the build creates in dist
+    required: true
+  program:
+    description: Path of the program in that folder
+    required: true
+  artifact:
+    description: Name of the uploaded artifact
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Build
+      shell: bash
+      run: uv run poe build
+
+    - name: Self-test
+      shell: bash
+      run: '"dist/${{ inputs.folder }}/${{ inputs.program }}" --self-test'
+
+    # An artifact alone would lose the links and the permission to run the program.
+    - name: Pack
+      shell: bash
+      run: tar -cf Cutout.tar -C dist "${{ inputs.folder }}"
+
+    - name: Upload the app
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact }}
+        path: Cutout.tar
+        retention-days: 7

@@ -29,11 +29,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            name: macOS (arm64)
-            artifact: Cutout-macos-arm64
-            folder: Cutout.app
-            program: Contents/MacOS/cutout-app
           - os: windows-latest
             name: Windows (x86_64)
             artifact: Cutout-windows-x86_64
@@ -57,24 +52,34 @@ jobs:
       - name: Setup environment
         uses: ./.github/actions/setup-env
 
-      - name: Build
-        run: uv run poe build
-
-      - name: Self-test
-        shell: bash
-        run: '"dist/${{ matrix.folder }}/${{ matrix.program }}" --self-test'
-
-      # An artifact alone would lose the links and the permission to run the program.
-      - name: Pack
-        shell: bash
-        run: tar -cf Cutout.tar -C dist "${{ matrix.folder }}"
-
-      - name: Upload the app
-        uses: actions/upload-artifact@v7
+      - name: Build and test the app
+        uses: ./.github/actions/build-app
         with:
-          name: ${{ matrix.artifact }}
-          path: Cutout.tar
-          retention-days: 7
+          folder: ${{ matrix.folder }}
+          program: ${{ matrix.program }}
+          artifact: ${{ matrix.artifact }}
+
+  # Not in the matrix above, because the jobs below would then wait for a Mac, of which GitHub often
+  # has none.
+  build-macos:
+    name: Build (macOS (arm64))
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      UV_LOCKED: "1"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup environment
+        uses: ./.github/actions/setup-env
+
+      - name: Build and test the app
+        uses: ./.github/actions/build-app
+        with:
+          folder: Cutout.app
+          program: Contents/MacOS/cutout-app
+          artifact: Cutout-macos-arm64
 
   # In new jobs, where neither Qt nor the image libraries are installed
   window:
