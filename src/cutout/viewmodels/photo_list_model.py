@@ -13,7 +13,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtQml import QmlElement
 
-from cutout.core.session import Photo, PhotoState, Session
+from cutout.core.session import Photo, Session
 from cutout.viewmodels.qt_types import QEnum, QmlUncreatable, qml_name
 
 QML_IMPORT_NAME = "Cutout"
@@ -46,11 +46,7 @@ class PhotoListModel(QAbstractListModel):
 
     def add(self, paths: Iterable[Path]) -> None:
         """Add photos to the session."""
-        failed = [photo for photo in self._session.photos if photo.state is PhotoState.FAILED]
         self._session.add(paths)
-        for photo in failed:
-            if photo.state is not PhotoState.FAILED:
-                self.refresh(photo)
         count = len(self._session.photos)
         if count > self._count:
             self.beginInsertRows(QModelIndex(), self._count, count - 1)

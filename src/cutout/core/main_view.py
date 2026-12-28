@@ -84,16 +84,18 @@ def main_message(
     """
     if photo is None:
         return Message.NO_PHOTOS
-    if photo.state is PhotoState.FAILED:
+    # A photo that is tried again counts as failed, but here its progress says more.
+    state = photo.progress if photo.retrying else photo.state
+    if state is PhotoState.FAILED:
         return Message.NO_CUTOUT if photo.readable else Message.UNREADABLE
     if broken and broken.is_same(best_image(photo)):
         return Message.CANNOT_SHOW
     if shown is None:
         return Message.LOADING
-    if photo.state is PhotoState.READY:
+    if state is PhotoState.READY:
         # Until the finished cutout is on the screen, nothing has changed for the user.
         return Message.NOTHING if shown.mask else Message.COMPUTING
-    if photo.state is PhotoState.COMPUTING:
+    if state is PhotoState.COMPUTING:
         return Message.COMPUTING
     if engine is None:
         return Message.LOADING_MODEL

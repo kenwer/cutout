@@ -514,7 +514,11 @@ ApplicationWindow {
 
         anchors.fill: parent
         keys: ["text/uri-list"]
-        onDropped: drop => root.session.open(drop.urls)
+        onDropped: drop => {
+            // Otherwise the other app shows the drop as refused.
+            drop.accept(Qt.CopyAction);
+            root.session.open(drop.urls);
+        }
 
         Rectangle {
             anchors.fill: parent

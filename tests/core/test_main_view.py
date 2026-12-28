@@ -119,6 +119,15 @@ def test_a_waiting_photo_tells_about_the_model(
     )
 
 
+def test_a_photo_that_is_tried_again_tells_its_progress() -> None:
+    error = "The file is empty"
+    unread = make_photo(error=error, decoded=None, retrying=True)
+    assert message(unread) is Message.LOADING
+    assert message(loading(unread)) is Message.LOADING
+    assert message(make_photo(error=error, retrying=True)) is Message.WAITING
+    assert message(computing(make_photo(error=error, retrying=True))) is Message.COMPUTING
+
+
 def test_message_without_photos() -> None:
     assert main_message(None, None, None, None) is Message.NO_PHOTOS
 

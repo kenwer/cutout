@@ -31,4 +31,11 @@
 - Buttons, dialogs and colors look native on macOS, Windows and Linux
 - "Open" and "Open folder" start in the folder of the last photos, and the export dialog in the last export folder
 - Clearer messages: how many PNGs already exist, how many photos were not exported because of canceling, the name of the export folder, and a missing model only once
+- Failed photos that are opened again stay counted as failed until their new result is there
 - [Dev] Reading HEIF photos needs slightly less memory
+
+### Fixed
+
+- Photos appear in the list at once after dropping many files on macOS, instead of after some seconds
+- The icons of dropped files no longer fly back to Finder, as if the drop had been refused
+- A failed photo is read again when it is opened again, also if its file was replaced while it was on the screen

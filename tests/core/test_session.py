@@ -324,10 +324,11 @@ def test_a_file_that_is_gone_fails_and_is_ready_again_after_opening_it(
     (tmp_path / "moved.png").rename(paths[0])
     session.add([paths[0]])
     assert len(session.photos) == 8
-    assert session.photos[0].state is READY
+    assert session.photos[0].state is FAILED
     jobs = run_all(session)
     assert loaded(jobs) == [0]
     assert computed(jobs) == []
+    assert session.photos[0].state is READY
 
 
 def test_the_same_file_is_listed_once(paths: list[Path], tmp_path: Path) -> None:
@@ -352,17 +353,87 @@ def test_a_new_file_is_not_mistaken_for_a_deleted_one(paths: list[Path], tmp_pat
     assert [photo.path for photo in session.photos] == [paths[0], other]
 
 
-def test_opening_a_failed_photo_again_tries_it_again(tmp_path: Path) -> None:
+@pytest.mark.parametrize("reason", ["missing", "no object"])
+def test_a_photo_that_is_opened_again_stays_failed_until_its_new_result(
+    tmp_path: Path, reason: str
+) -> None:
     path = tmp_path / "photo.png"
+    if reason == "no object":
+        save_photo(path, spot=False)
     session = Session(FakeEngine())
     session.add([path])
     run_all(session)
     assert states(session) == [FAILED]
     save_photo(path)
+
     session.add([path])
-    assert states(session) == [WAITING]
-    run_all(session)
+
+    seen: list[PhotoState] = []
+
+    def check(running: list[Job]) -> None:
+        seen.extend(states(session))
+        # Opening it once more does not start over.
+        session.add([path])
+        assert session.next_failed() is session.photos[0]
+
+    # The file is read again, also if the photo was still decoded.
+    jobs = run_all(session, check)
+    assert (loaded(jobs), computed(jobs)) == ([0], [0])
+    assert seen == [FAILED, FAILED]
     assert states(session) == [READY]
+    assert session.next_failed() is None
+
+
+def test_a_photo_that_fails_again_has_the_new_reason(tmp_path: Path) -> None:
+    path = tmp_path / "photo.png"
+    session = Session(FakeEngine())
+    session.add([path])
+    run_all(session)
+    photo = session.photos[0]
+    before = photo.error
+    save_photo(path, spot=False)
+    session.add([path])
+    assert photo.error == before
+    run_all(session)
+    assert photo.error == "No object was found"
+    # It is not tried forever.
+    assert start_jobs(session) == []
+
+
+def test_without_a_model_a_photo_has_failed_until_it_can_be_read(paths: list[Path]) -> None:
+    session = Session()
+    paths[0].rename(paths[0].with_suffix(".moved"))
+    session.add(paths)
+    run_all(session)
+    session.select(7)
+    paths[0].with_suffix(".moved").rename(paths[0])
+
+    # Also far away from the current photo, where the others are not loaded
+    session.add(paths)
+
+    assert states(session)[0] is FAILED
+    assert 0 in loaded(run_all(session))
+    assert states(session) == [WAITING] * 8
+    assert decoded(session) == [6, 7]
+
+
+def test_a_failed_photo_whose_file_changed_stays_failed_until_its_new_result(
+    paths: list[Path],
+) -> None:
+    session = Session(FakeEngine())
+    save_photo(paths[0], spot=False)
+    session.add(paths)
+    run_all(session)
+    session.select(7)
+    save_photo(paths[0])
+    session.select(0)
+
+    seen: list[PhotoState] = []
+    jobs = run_all(session, lambda _: seen.append(states(session)[0]))
+
+    assert computed(jobs) == [0]
+    assert set(seen) == {FAILED, READY}
+    assert states(session)[0] is READY
 
 
 def test_adding_photos_keeps_the_current_one_and_the_results(paths: list[Path]) -> None:
@@ -420,4 +491,5 @@ def test_failed_photos_are_counted_and_found_in_turn(paths: list[Path]) -> None:
     assert visited == [2, 5, 2]
     # The only failed photo is found again, also if it is the current one.
     session.add([save_photo(paths[5])])
+    run_all(session)
     assert session.next_failed() is session.photos[2]

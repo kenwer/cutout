@@ -263,6 +263,22 @@ def test_photos_that_had_failed_before_canceling_are_not_counted_as_skipped(
     assert (summary.total, summary.exported, summary.skipped) == (5, 1, 3)
 
 
+def test_photos_that_are_tried_again_are_skipped_by_canceling(
+    session: Session, paths: list[Path], folder: Path
+) -> None:
+    save_photo(paths[0], spot=None)
+    compute_all(session)
+    session.add(paths[:1])
+    export = plan(session, folder)
+    finish(session, export, start_write(export))
+
+    export.cancel()
+
+    summary = export.summary
+    assert summary
+    assert (summary.exported, summary.failures, summary.skipped) == (1, [], 3)
+
+
 def test_finished_files_stay_after_canceling(
     session: Session, folder: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -381,6 +397,30 @@ def test_a_new_mask_from_the_session_is_not_thrown_away(
 
     assert run_to_end(session, export).exported == 4
     assert only_red(folder / "0_cutout.png")
+
+
+@pytest.mark.parametrize("during", [False, True])
+def test_photos_that_are_tried_again_are_awaited(
+    session: Session, paths: list[Path], folder: Path, during: bool
+) -> None:
+    for path in paths[:2]:
+        save_photo(path, spot=None)
+    compute_all(session)
+    save_photo(paths[0])
+    if during:
+        export = Exporter(session)
+        export.start(folder, crop=True)
+        # Before the first failure is counted
+        session.add(paths[:2])
+        finish(session, export, start_job(export))
+    else:
+        session.add(paths[:2])
+        export = plan(session, folder)
+
+    summary = run_to_end(session, export)
+
+    assert summary.exported == 3
+    assert summary.failures == [ExportFailure("1.png", "No object was found")]
 
 
 def test_photos_added_during_the_export_are_protected_but_not_exported(

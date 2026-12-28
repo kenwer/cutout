@@ -20,6 +20,7 @@ from PySide6.QtCore import (
     QCoreApplication,
     QEvent,
     QMetaObject,
+    QMetaType,
     QMimeData,
     QObject,
     QPoint,
@@ -282,20 +283,50 @@ def test_drag_moves_the_photo(large: Main) -> None:
     assert after == pytest.approx(before, abs=12 * ratio)
 
 
+def drop(main: Main, data: QMimeData) -> None:
+    action, button = Qt.DropAction.CopyAction, Qt.MouseButton.LeftButton
+    enter = QDragEnterEvent(POINTER, action, data, button, NO_KEY)
+    QCoreApplication.sendEvent(main.window, enter)
+    assert enter.isAccepted()
+    event = QDropEvent(POINTER, Qt.DropAction.MoveAction | action, data, button, NO_KEY)
+    event.setDropAction(Qt.DropAction.MoveAction)
+    event.ignore()
+    QCoreApplication.sendEvent(main.window, event)
+    # Otherwise the icons fly back to Finder, or the other app believes that the files were moved.
+    assert event.isAccepted()
+    assert event.dropAction() is action
+
+
 def test_photos_can_be_dropped_on_the_window(qtbot: QtBot, main: Main, tmp_path: Path) -> None:
     paths = [write_photo(tmp_path / name, 20, 10) for name in ("a.png", "b.png")]
     data = QMimeData()
     data.setUrls([QUrl.fromLocalFile(path) for path in paths])
-    action = Qt.DropAction.CopyAction
-    button = Qt.MouseButton.LeftButton
 
-    enter = QDragEnterEvent(POINTER, action, data, button, NO_KEY)
-    QCoreApplication.sendEvent(main.window, enter)
-    assert enter.isAccepted()
-    QCoreApplication.sendEvent(main.window, QDropEvent(POINTER, action, data, button, NO_KEY))
+    drop(main, data)
 
     wait_for(qtbot, main, count=2, currentName="a.png", hasImage=True)
     assert main.session.property("photoFolder") == QUrl.fromLocalFile(tmp_path)
+
+
+class CountingMimeData(QMimeData):
+    """Counts how often its files are read, which is slow in a drag of another app."""
+
+    reads = 0
+
+    def retrieveData(self, mimetype: str, preferredType: QMetaType | QMetaType.Type) -> object:
+        self.reads += 1
+        return super().retrieveData(mimetype, preferredType)
+
+
+def test_a_drop_reads_its_files_only_once(main: Main, tmp_path: Path) -> None:
+    def reads(count: int) -> int:
+        data = CountingMimeData()
+        data.setUrls(urls([tmp_path / f"{number}.png" for number in range(count)]))
+        drop(main, data)
+        assert main.session.property("count") == count
+        return data.reads
+
+    assert reads(1) == reads(50) > 0
 
 
 def visible_texts(main: Main) -> list[str]:

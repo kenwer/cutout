@@ -97,7 +97,9 @@ class SessionViewModel(QObject):
         self._workers.run(partial(try_load, self._load_engine), self._on_engine_loaded)
         self.changed.emit()
 
-    @Slot(list)
+    # With the general type list, QML would read all files of a drop again for each of them, which
+    # took 1.8 s for 100 files on macOS.
+    @Slot("QList<QUrl>")
     def open(self, urls: list[QUrl]) -> None:
         """Add photos and the photos in folders to the list."""
         paths = [Path(url.toLocalFile()) for url in urls if url.isLocalFile()]

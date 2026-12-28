@@ -71,14 +71,11 @@ def test_a_change_of_one_photo_updates_only_its_row(qtbot: QtBot) -> None:
     assert rows == [500, 0]
 
 
-def test_a_failed_photo_that_is_opened_again_is_updated(qtbot: QtBot) -> None:
-    model, session = make_model(3)
+def test_a_failed_photo_that_is_opened_again_still_shows_it(qtbot: QtBot) -> None:
+    model, session = make_model(2)
     session.photos[1].error = "The file is empty"
-    session.photos[2].error = "The file is empty"
-    rows = changed_rows(model)
 
     model.add([session.photos[1].path])
 
-    assert rows == [1]
-    assert value(model, 1, "photoState") == State.Waiting
-    assert value(model, 2, "photoState") == State.Failed
+    assert session.photos[1].retrying
+    assert value(model, 1, "photoState") == State.Failed

@@ -149,6 +149,28 @@ def test_failures_are_counted_and_visited_in_turn(
     assert session.property("currentName") == "empty.png"
 
 
+def test_failures_stay_counted_while_they_are_tried_again(
+    qtbot: QtBot, start: Open, tmp_path: Path
+) -> None:
+    engine = PausedEngine(allowed=2)
+    session = start(lambda: engine)
+    empty = save_photo(tmp_path / "empty.png", spot=False)
+    session.open([empty, save_photo(tmp_path / "a.png")])
+    wait_for(qtbot, session, readyCount=1, failedCount=1, message=Message.NoCutout)
+    counts: list[object] = []
+    session.changed.connect(lambda: counts.append(session.property("failedCount")))
+
+    session.open([empty, save_photo(tmp_path / "b.png")])
+
+    wait_for(qtbot, session, message=Message.Computing)
+    assert set(counts) == {1}
+    engine.allow(1)
+    wait_for(qtbot, session, message=Message.NoCutout)
+    assert set(counts) == {1}
+    engine.allow(1)
+    wait_for(qtbot, session, readyCount=2, failedCount=1)
+
+
 def test_clearing_discards_running_work(qtbot: QtBot, start: Open, tmp_path: Path) -> None:
     engine = PausedEngine()
     session = start(lambda: engine)

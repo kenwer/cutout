@@ -65,6 +65,8 @@ class Photo:
     decoded: DecodedPhoto | None = None
     mask: CompressedMask | None = None
     error: str = ""
+    # The photo is tried again. The error stays until there is a new result.
+    retrying: bool = False
     # False after an error while reading, as opposed to a photo without an object
     readable: bool = True
     # The content that the mask belongs to
@@ -75,8 +77,11 @@ class Photo:
     @property
     def state(self) -> PhotoState:
         """Return the state. It does not say whether the photo is decoded at the moment."""
-        if self.error:
-            return PhotoState.FAILED
+        return PhotoState.FAILED if self.error else self.progress
+
+    @property
+    def progress(self) -> PhotoState:
+        """Return the state without the error, for a photo that is tried again."""
         if isinstance(self.job, ComputeJob):
             return PhotoState.COMPUTING
         if self.mask:
@@ -84,9 +89,14 @@ class Photo:
         return PhotoState.LOADING if self.job else PhotoState.WAITING
 
     @property
-    def needs_cutout(self) -> bool:
-        """Return whether the cutout is neither computed nor failed."""
-        return not self.error and self.mask is None
+    def needs_result(self) -> bool:
+        """Return whether the photo has neither a cutout nor an error, or is tried again."""
+        return self.retrying or (not self.error and self.mask is None)
+
+    def set_error(self, error: str) -> None:
+        """Set the result of the last try, which is empty if it was successful."""
+        self.error = error
+        self.retrying = False
 
 
 @dataclass(frozen=True, eq=False)
@@ -147,7 +157,7 @@ class Session:
 
     At most one photo is loaded and one is computed at a time. The current photo goes first, then
     those nearest to it. Set the engine when the model is available. Until then only the current
-    photo and its neighbors are loaded.
+    photo, its neighbors and photos that are tried again are loaded.
     """
 
     def __init__(self, engine: CutoutEngine | None = None) -> None:
@@ -174,6 +184,7 @@ class Session:
         """Append photos. The first photo of an empty list becomes the current one.
 
         A file that is already in the list is not added again, but tried again if it had failed.
+        It stays failed until there is a new result.
         """
         for path in paths:
             self._add(path.absolute())
@@ -238,13 +249,17 @@ class Session:
                 if photo.file_version != result.file_version:
                     # The mask belongs to the previous content of the file.
                     photo.mask = None
-                    photo.error = ""
+                    photo.retrying = photo.error != ""
                 photo.file_version = result.file_version
                 photo.decoded = result
+                if photo.retrying and (photo.mask or self.engine is None):
+                    # Reading was all that could be tried.
+                    photo.set_error("")
             case CompressedMask():
                 photo.mask = result
+                photo.set_error("")
             case Failure():
-                photo.error = result.reason
+                photo.set_error(result.reason)
                 photo.readable = not isinstance(job, LoadJob)
         self._drop_decoded()
 
@@ -259,9 +274,12 @@ class Session:
         if photo is None:
             photo = Photo(len(self._photos), path)
             self._photos.append(photo)
-        elif photo.error:
-            photo.error = ""
+        elif photo.error and not photo.retrying:
+            photo.retrying = True
             photo.readable = True
+            # The file may have been replaced.
+            photo.job = None
+            photo.decoded = None
         self._by_path[path] = photo
         if file:
             self._by_file[file] = photo
@@ -278,7 +296,7 @@ class Session:
         if self.engine is None or self._is_running(ComputeJob):
             return None
         for photo in self._photos_to_decode():
-            if photo.needs_cutout:
+            if photo.needs_result:
                 if photo.decoded:
                     return ComputeJob(next(self._numbers), photo, photo.decoded, self.engine)
                 if photo is self._current:
@@ -293,15 +311,15 @@ class Session:
         """Return the photos that should be decoded now, the most important first.
 
         These are the current photo, its neighbors, and one more to compute, so that the engine
-        does not have to wait for it.
+        does not have to wait for it. Without an engine, that is one to try again.
         """
         photos: list[Photo] = []
         for distance, photo in self._by_distance():
             if distance <= KEPT_NEIGHBORS:
                 photos.append(photo)
-            elif self.engine is None:
-                break
-            elif photo.needs_cutout and not isinstance(photo.job, ComputeJob):
+            elif self.engine is None and not photo.retrying:
+                continue
+            elif photo.needs_result and not isinstance(photo.job, ComputeJob):
                 photos.append(photo)
                 break
         return photos

@@ -344,11 +344,14 @@ class Exporter:
         return None
 
     def _next_write_job(self) -> WriteJob | None:
-        """Take the first photo with a cutout, and all that have failed."""
+        """Take the first photo with a cutout, and all that have failed.
+
+        Photos that are tried again are awaited, like those without a result.
+        """
         assert self._plan
         self._take_failed()
         for photo, target in self._waiting.items():
-            if photo.mask:
+            if photo.mask and not photo.retrying:
                 del self._waiting[photo]
                 return WriteJob(
                     photo,
@@ -363,7 +366,7 @@ class Exporter:
 
     def _take_failed(self) -> None:
         for photo in list(self._waiting):
-            if photo.state is PhotoState.FAILED:
+            if photo.state is PhotoState.FAILED and not photo.retrying:
                 del self._waiting[photo]
                 self._fail(photo, photo.error if photo.readable else _unreadable(photo.error))
 
