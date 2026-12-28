@@ -13,6 +13,26 @@ AppDialog {
     height: Math.min(implicitHeight, maximumHeight)
     onOpened: closeButton.takeFocus()
 
+    header: Row {
+        padding: 16
+        bottomPadding: 0
+        spacing: 12
+
+        Image {
+            width: 48
+            height: 48
+            source: "icon.svg"
+            sourceSize: Qt.size(width * Screen.devicePixelRatio, height * Screen.devicePixelRatio)
+            Accessible.ignored: true
+        }
+
+        Label {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.title
+            font.bold: true
+        }
+    }
+
     // One text, so that all of it can be scrolled in a small window
     contentItem: LicenseText {
         id: licenseText

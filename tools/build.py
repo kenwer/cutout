@@ -1,33 +1,37 @@
-"""Build a standalone app for the current platform with Nuitka.
+"""Build a standalone app for the current platform with Nuitka, and its installer.
 
-The result is dist/Cutout.app on macOS and the folder dist/Cutout elsewhere.
+The app is dist/Cutout.app on macOS and the folder dist/Cutout elsewhere. The installer is next to it.
 """
 
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from importlib.metadata import version
 from pathlib import Path
 
+from installers import APP_ID, APP_NAME, installer_name, make_installer
 from nuitka_qml_plugin import unused_folders
+from pictures import save_icon
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "src" / "cutout"
 DIST_DIR = ROOT / "dist"
-APP_NAME = "Cutout"
-APP_ID = "de.ken.cutout"
 
 
-def platform_options() -> list[str]:
-    """Return the Nuitka options that only apply to the current platform."""
+def platform_options(temporary: Path) -> list[str]:
+    """Return the Nuitka options that only apply to the current platform.
+
+    The temporary folder is for files that Nuitka reads.
+    """
     app_version = version("cutout")
     if sys.platform == "darwin":
         # No platforminputcontexts plugins here: PySide6-Essentials only ships the
         # virtual keyboard one on macOS, without the frameworks it links to.
         return [
             "--macos-create-app-bundle",
-            "--macos-app-icon=none",
+            f"--macos-app-icon={save_icon(temporary / 'icon.icns')}",
             # Not "Cutout", which clashes with the package folder "cutout" next to it
             # on a case-insensitive disk. Users only see the name of the bundle.
             "--output-filename=cutout-app",
@@ -39,6 +43,7 @@ def platform_options() -> list[str]:
     if sys.platform == "win32":
         options += [
             f"--output-filename={APP_NAME}.exe",
+            f"--windows-icon-from-ico={save_icon(temporary / 'icon.ico')}",
             f"--windows-product-name={APP_NAME}",
             f"--windows-product-version={app_version}",
             f"--windows-file-version={app_version}",
@@ -54,8 +59,8 @@ def platform_options() -> list[str]:
     return options
 
 
-def nuitka_command() -> list[str]:
-    """Return the complete Nuitka command line."""
+def nuitka_command(temporary: Path) -> list[str]:
+    """Return the complete Nuitka command line, see platform_options for the folder."""
     command = [
         sys.executable,
         "-m",
@@ -81,11 +86,12 @@ def nuitka_command() -> list[str]:
             f"--noinclude-data-files=PySide6/qml/{folder}/*",
             f"--noinclude-dlls=PySide6/qml/{folder}/*",
         ]
-    return [*command, *platform_options(), str(PACKAGE)]
+    return [*command, *platform_options(temporary), str(PACKAGE)]
 
 
 def main() -> int:
-    """Build the app and return the exit code."""
+    """Build the app and its installer, and return the exit code."""
+    installer = DIST_DIR / installer_name()
     bundle = sys.platform == "darwin"
     target = DIST_DIR / (f"{APP_NAME}.app" if bundle else APP_NAME)
     shutil.rmtree(target, ignore_errors=True)
@@ -93,7 +99,8 @@ def main() -> int:
     if sys.platform == "linux":
         # Without the libraries, see platform_options. This saves 120 MB of debug information.
         environment["LDFLAGS"] = f"{environment.get('LDFLAGS', '')} -s".strip()
-    result = subprocess.run(nuitka_command(), cwd=ROOT, env=environment)
+    with tempfile.TemporaryDirectory() as temporary:
+        result = subprocess.run(nuitka_command(Path(temporary)), cwd=ROOT, env=environment)
     if result.returncode != 0:
         return result.returncode
     # Nuitka names its output after the package.
@@ -101,7 +108,9 @@ def main() -> int:
     if bundle:
         # Nuitka moves the content into the bundle and leaves this folder empty.
         (DIST_DIR / "cutout.dist").rmdir()
-    print(target)
+    print(target, flush=True)
+    make_installer(target, version("cutout"), installer)
+    print(installer)
     return 0
 
 

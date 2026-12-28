@@ -5,13 +5,14 @@ import os
 import sys
 from pathlib import Path
 
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
 from cutout.core.cutout_engine import CutoutEngine
 from cutout.core.model_file import MODEL, data_dir
 from cutout.core.model_installer import ModelInstaller, remove_unfinished
+from cutout.core.running_mutex import hold_running_mutex
 from cutout.viewmodels import SessionViewModel
 from cutout.viewmodels.photo_images import PROVIDER_ID
 
@@ -34,7 +35,13 @@ def main() -> int:
         if options.cpu or options.gpu:
             processor = Processor.CPU if options.cpu else Processor.COREML_GPU
         return measure.run(options.measure, processor)
+    hold_running_mutex()
     app = QGuiApplication(sys.argv)
+    if sys.platform != "darwin":
+        # The bundle has the icon on macOS, where Qt would replace the one in the Dock.
+        app.setWindowIcon(QIcon(str(QML_DIR / "icon.svg")))
+    # Linux finds the entry in the app menu with it, see DESKTOP_FILE in tools/installers.py.
+    app.setDesktopFileName("de.ken.cutout")
     QQuickStyle.setStyle(control_style(sys.platform))
     session = SessionViewModel(load_model, ModelInstaller(MODEL, data_dir(), space_to_load))
     engine = load_window(session)
