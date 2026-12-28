@@ -129,7 +129,7 @@ def test_only_the_first_loading_with_coreml_needs_disk_space(
     monkeypatch.setattr(birefnet, "default_processor", lambda: Processor.CPU)
     assert birefnet.space_to_load() == 0
     monkeypatch.setattr(birefnet, "default_processor", lambda: Processor.COREML_GPU)
-    assert birefnet.space_to_load() > 3_600_000_000
+    assert birefnet.space_to_load() > 1_800_000_000
     cache = birefnet._coreml_cache()
     cache.mkdir(parents=True)
     (cache / "complete").touch()

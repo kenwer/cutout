@@ -118,7 +118,7 @@ allowed-unresolved-imports = ["nuitka.**"]
 testpaths = ["tests"]
 # For helpers that several test files use
 pythonpath = ["tests"]
-markers = ["real_model: runs the real cutout model, which needs up to 18 GB of memory"]
+markers = ["real_model: runs the real cutout model, which needs up to 8 GB of memory"]
 strict = true
 filterwarnings = ["error"]
 addopts = ["--import-mode=importlib"]

@@ -37,11 +37,11 @@ The model that computes the cutouts is not part of this repository. The app offe
 | Windows | `%LOCALAPPDATA%\Cutout` |
 | Linux | `$XDG_DATA_HOME/cutout`, by default `~/.local/share/cutout` |
 
-With the model in place, the tests also run it, which takes about 20 seconds and up to 18 GB of memory. Leave this out with `uv run poe test -m "not real_model"`. Without the model, this test is skipped.
+With the model in place, the tests also run it, which takes about 20 seconds and up to 8 GB of memory. Leave this out with `uv run poe test -m "not real_model"`. Without the model, this test is skipped.
 
 The tests of the download use a server on this computer. `tests/conftest.py` stops every connection of the tests to another one.
 
-On macOS, CoreML keeps a converted copy of the model (2.4 GB) in `~/Library/Caches/cutout/coreml`. macOS itself caches another 1.2 GB, for the packaged app in `~/Library/Caches/de.ken.cutout`. Both can be deleted at any time and are then made again.
+On macOS, the app rewrites the model in memory at every start, so that CoreML can run all of it on the GPU, see `core/coreml_model.py`. CoreML keeps a converted copy (1.25 GB) in `~/Library/Caches/cutout/coreml`. macOS itself caches another 0.6 GB, for the packaged app in `~/Library/Caches/de.ken.cutout`. Both can be deleted at any time and are then made again.
 
 ## Build a standalone app
 `uv run poe build` compiles the app with [Nuitka](https://nuitka.net) for the platform it runs on. It needs a C compiler: the Xcode Command Line Tools on macOS, Visual Studio with the C++ workload on Windows, or GCC on Linux.
@@ -56,7 +56,7 @@ Check the image libraries, `onnxruntime`, zstd, the certificates for the downloa
 
 The files it reads are made by `tools/make_self_test_images.py` and `tools/make_self_test_model.py`.
 
-The `--measure` option computes the mask of one photo twice with the [cutout model](#cutout-model), and prints the time and memory of each step. It only works on macOS so far. Like the app, it uses the GPU, or the CPU on Macs with less than 32 GB of memory. `--cpu` and `--gpu` choose one of them:
+The `--measure` option computes the mask of one photo twice with the [cutout model](#cutout-model), and prints the time and memory of each step. It only works on macOS so far. Like the app, it uses the GPU. `--cpu` chooses the CPU instead:
 ```
 dist/Cutout.app/Contents/MacOS/cutout-app --measure photo.jpg --cpu
 ```

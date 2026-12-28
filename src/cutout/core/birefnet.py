@@ -22,14 +22,14 @@ _DEVIATION = np.array([0.229, 0.224, 0.225], np.float32)
 _MIN_OPACITY = 1 / 256
 # A file that tells that the cache of CoreML is not cut off
 _COMPLETE = "complete"
-# What CoreML (2.4 GB) and macOS itself (1.2 GB) store when they convert the model
-_CONVERTED_SIZE = 3_650_000_000
+# What CoreML (1.25 GB) and macOS itself (0.63 GB) store when they convert the model
+_CONVERTED_SIZE = 1_900_000_000
 
 
 class BiRefNet:
     """A loaded BiRefNet model, which is a CutoutEngine.
 
-    It needs about 10 GB of memory on the CPU and 18 GB with CoreML.
+    It needs about 8 GB of memory on the CPU and 2.5 GB with CoreML.
     """
 
     def __init__(self, model: Path | bytes, processor: Processor, coreml_cache: Path) -> None:

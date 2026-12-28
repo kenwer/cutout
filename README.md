@@ -25,9 +25,9 @@ Cutout is a desktop application for macOS, Windows and Linux that will separate 
 
 
 ## Requirements
-The model needs 1.25 GB of disk space. Macs with 32 GB of memory or more need another 3.65 GB for a converted copy. For a computer without internet access, download [model.onnx](https://huggingface.co/ZhengPeng7/BiRefNet-V2-DIS5K/resolve/aac41a2f9b42a1a43b6b386f938c8dfbad41e91f/onnx/model.onnx) elsewhere and choose this file in the app.
+The model needs 1.25 GB of disk space. Macs need another 1.9 GB for a converted copy. For a computer without internet access, download [model.onnx](https://huggingface.co/ZhengPeng7/BiRefNet-V2-DIS5K/resolve/aac41a2f9b42a1a43b6b386f938c8dfbad41e91f/onnx/model.onnx) elsewhere and choose this file in the app.
 
-The cutouts need a lot of memory. Macs with 32 GB or more compute them on the GPU, which takes 1 to 2 seconds per photo and up to 21 GB. Macs with less memory and other computers use the CPU, which takes about 5 seconds on a fast Mac and 8 GB, or somewhat more with many photos. Cutout has not been tested on computers with 16 GB yet.
+Macs compute the cutouts on the GPU, which takes about 1 second per photo on an M4 Pro, and the app needs up to 4 GB of memory. Other computers use the CPU, which takes about 5 seconds on a fast computer and 8 GB, or somewhat more with many photos. Cutout has not been tested on Macs with less than 48 GB and on other computers with 16 GB yet.
 
 ## Development
 For instructions on how to run the application from source, and for the development commands and code layout, please see the [DEVELOPMENT.md](DEVELOPMENT.md) file.

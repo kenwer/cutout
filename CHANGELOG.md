@@ -8,7 +8,7 @@
 - Cutouts of all photos are computed in the background, and a list shows the status of each photo
 - Inspect a cutout on a checkerboard, white or black, and hold a button or the key O to compare it with the original
 - Export all cutouts as PNG, cropped or with the full dimensions of the photo, with a summary of the failures
-- Macs with less than 32 GB of memory compute cutouts on the CPU, which is slower but needs less memory
+- All Macs compute the cutouts on the GPU, which takes about 1 second per photo and up to 4 GB of memory
 - HEIF photos that describe their colors without an ICC profile, such as HLG, PQ and Display P3, have the right colors on the screen and in the PNG
 - The app downloads the cutout model after you have accepted its licenses, or copies it from a file
 - Folders can be dropped on the window or added with "Add folder...", which adds all photos in them

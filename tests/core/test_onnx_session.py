@@ -27,20 +27,13 @@ def test_only_one_module_imports_onnxruntime() -> None:
 
 
 @pytest.mark.parametrize(
-    ("platform", "gigabytes", "processor"),
-    [
-        ("darwin", 16, Processor.CPU),
-        ("darwin", 24, Processor.CPU),
-        ("darwin", 32, Processor.COREML_GPU),
-        ("win32", 64, Processor.CPU),
-    ],
+    ("platform", "processor"),
+    [("darwin", Processor.COREML_GPU), ("win32", Processor.CPU), ("linux", Processor.CPU)],
 )
 def test_default_processor(
-    monkeypatch: pytest.MonkeyPatch, platform: str, gigabytes: int, processor: Processor
+    monkeypatch: pytest.MonkeyPatch, platform: str, processor: Processor
 ) -> None:
-    values = {"SC_PAGE_SIZE": 16384, "SC_PHYS_PAGES": gigabytes * 2**30 // 16384}
     monkeypatch.setattr("sys.platform", platform)
-    monkeypatch.setattr("os.sysconf", values.__getitem__, raising=False)
     assert default_processor() is processor
 
 
