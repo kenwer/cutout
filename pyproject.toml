@@ -54,6 +54,7 @@ python-preference = "only-managed"
 run = { cmd = "python -m cutout", help = "Run the app" }
 screenshot = { cmd = "python tools/qml.py screenshot", help = "Render the main window to build/screenshots" }
 test = { cmd = "pytest", help = "Run the tests, extra arguments go to pytest" }
+release = { cmd = "python tools/release.py", help = "Release a version on GitHub, --dry-run only shows the steps" }
 build = { cmd = "uv run --locked --group build python tools/build.py", help = "Build the app and its installer in dist" }
 
 [tool.poe.tasks.format]
@@ -96,7 +97,7 @@ select = ["ANN", "B", "E", "F", "I", "PTH", "RUF", "SIM", "UP", "W"]
 include = ["src", "tests", "tools"]
 typeCheckingMode = "standard"
 # Setting this replaces the default, which is src
-extraPaths = ["src", "tests"]
+extraPaths = ["src", "tests", "tools"]
 # Strict-mode rules that cost nothing to keep: they flag checks the types already rule out
 reportUnnecessaryComparison = "error"
 reportUnnecessaryContains = "error"
@@ -117,8 +118,8 @@ allowed-unresolved-imports = ["dmgbuild.**", "nuitka.**"]
 
 [tool.pytest]
 testpaths = ["tests"]
-# For helpers that several test files use
-pythonpath = ["tests"]
+# For helpers that several test files use, and for the scripts
+pythonpath = ["tests", "tools"]
 markers = ["real_model: runs the real cutout model, which needs up to 8 GB of memory"]
 strict = true
 filterwarnings = ["error"]

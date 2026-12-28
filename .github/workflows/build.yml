@@ -7,15 +7,19 @@ on:
     branches: ["main", "tmp/*-build", "tmp/*-all"]
   pull_request:
     branches: ["main"]
+  # Adds the installers to the release
+  release:
+    types: [published]
+  # Started by hand for the tag of a release, it adds the missing installers
   workflow_dispatch:
 
 permissions:
   contents: read
 
-# A new push to another branch than main replaces the run of the previous one. On main, every run has
-# its own group, because one that waits for a Mac would otherwise hold back the next ones.
+# A new push to another branch than main replaces the run of the previous one. On main and for a release,
+# every run has its own group, because one that waits for a Mac would otherwise hold back the next ones.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  group: ${{ github.workflow }}-${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -165,3 +169,57 @@ jobs:
 
       - name: Install the app and check it
         run: uv run --script tools/smoke_test_installer.py Cutout-macos-arm64.dmg pictures
+
+  # Only these two jobs can write to the repository, so they run nothing of the app. They run after the
+  # smoke tests of all installers they add, and never replace a file: the update in the app compares the
+  # SHA-256 that GitHub stores for it.
+  release:
+    name: Add to the release (${{ matrix.installer }})
+    needs: install
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        installer:
+          - Cutout-windows-x86_64-setup.exe
+          - Cutout-linux-x86_64.AppImage
+          - Cutout-linux-aarch64.AppImage
+
+    steps: &add-to-release
+      - name: Download the installer
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.installer }}
+
+      - name: Add it to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          INSTALLER: ${{ matrix.installer }}
+        run: |
+          files=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if grep -qxF "$INSTALLER" <<< "$files"; then
+            echo "The release already has $INSTALLER"
+          else
+            gh release upload "$TAG" "$INSTALLER"
+          fi
+
+  release-macos:
+    name: Add to the release (${{ matrix.installer }})
+    needs: install-macos
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    strategy:
+      matrix:
+        installer: [Cutout-macos-arm64.dmg]
+
+    steps: *add-to-release
