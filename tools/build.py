@@ -63,6 +63,9 @@ def nuitka_command() -> list[str]:
         "--standalone",
         "--python-flag=-m",
         "--enable-plugin=pyside6",
+        # Nuitka also selects these when it sees the QtQml import, but only after it has warned
+        # about the app's QML files.
+        "--include-qt-plugins=qml",
         f"--user-plugin={ROOT / 'tools' / 'nuitka_qml_plugin.py'}",
         "--include-package-data=cutout",
         "--noinclude-qt-translations",
