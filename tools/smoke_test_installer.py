@@ -34,7 +34,7 @@ if sys.platform == "win32":
     import winreg
     from ctypes import wintypes
 
-    from drive_app import press
+    from drive_app import press, write
 
     USER32 = ctypes.WinDLL("user32", use_last_error=True)
 
@@ -234,6 +234,12 @@ def test_windows(setup: Path, pictures: Path) -> None:
     expect(is_open(), "the app still runs")
     subprocess.run(["taskkill", "/IM", program.name], check=True)
     wait_until(lambda: not is_open(), "the app closes")
+    press("win")
+    time.sleep(3)
+    write("Cutout")
+    time.sleep(5)
+    picture("start-menu")
+    press("Escape")
     subprocess.run([program, "--self-test"], check=True, timeout=TIMEOUT)
 
     # An update as the app will do it, with a model and a link in the folder of the app to another
