@@ -32,20 +32,17 @@ jobs:
         include:
           - os: windows-latest
             name: Windows (x86_64)
-            artifact: Cutout-windows-x86_64
-            folder: Cutout
-            program: Cutout.exe
+            installer: Cutout-windows-x86_64-setup.exe
+            program: Cutout/Cutout.exe
           # Pinned, because the app needs a glibc at least as new as the one of the build
           - os: ubuntu-24.04
             name: Linux (x86_64)
-            artifact: Cutout-linux-x86_64
-            folder: Cutout
-            program: Cutout
+            installer: Cutout-linux-x86_64.AppImage
+            program: Cutout/Cutout
           - os: ubuntu-24.04-arm
             name: Linux (arm64)
-            artifact: Cutout-linux-aarch64
-            folder: Cutout
-            program: Cutout
+            installer: Cutout-linux-aarch64.AppImage
+            program: Cutout/Cutout
 
     steps:
       - uses: actions/checkout@v7
@@ -56,9 +53,8 @@ jobs:
       - name: Build and test the app
         uses: ./.github/actions/build-app
         with:
-          folder: ${{ matrix.folder }}
           program: ${{ matrix.program }}
-          artifact: ${{ matrix.artifact }}
+          installer: ${{ matrix.installer }}
 
   # Not in the matrix above, because GitHub often has no Mac for a long time. The jobs below would wait
   # for it, and a matrix cannot leave it out for the tmp branches.
@@ -79,13 +75,12 @@ jobs:
       - name: Build and test the app
         uses: ./.github/actions/build-app
         with:
-          folder: Cutout.app
-          program: Contents/MacOS/cutout-app
-          artifact: Cutout-macos-arm64
+          program: Cutout.app/Contents/MacOS/cutout-app
+          installer: Cutout-macos-arm64.dmg
 
   # In new jobs, where neither Qt nor the image libraries are installed
-  window:
-    name: Window (${{ matrix.name }})
+  install:
+    name: Install (${{ matrix.name }})
     needs: build
     if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
@@ -97,20 +92,16 @@ jobs:
           # The server editions of Windows 10 and 11
           - os: windows-2022
             name: Windows Server 2022
-            artifact: Cutout-windows-x86_64
-            program: Cutout/Cutout.exe
+            installer: Cutout-windows-x86_64-setup.exe
           - os: windows-2025
             name: Windows Server 2025
-            artifact: Cutout-windows-x86_64
-            program: Cutout/Cutout.exe
+            installer: Cutout-windows-x86_64-setup.exe
           - os: ubuntu-24.04
             name: Linux (x86_64)
-            artifact: Cutout-linux-x86_64
-            program: Cutout/Cutout
+            installer: Cutout-linux-x86_64.AppImage
           - os: ubuntu-24.04-arm
             name: Linux (arm64)
-            artifact: Cutout-linux-aarch64
-            program: Cutout/Cutout
+            installer: Cutout-linux-aarch64.AppImage
 
     steps:
       - uses: actions/checkout@v7
@@ -121,29 +112,30 @@ jobs:
       - name: Install a desktop
         if: runner.os == 'Linux'
         run: |
-          sudo timeout 5m sh -c 'apt-get update -q && apt-get install -y xvfb openbox xdotool x11-utils xclip dbus thunar libgtk-3-0t64 fonts-noto-core libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-cursor0 libxcb-util1 libxcb-render-util0 libxcb-image0 libxcb-shape0 libxcb-xkb1 libxcb-icccm4 libxcb-keysyms1'
+          sudo timeout 5m sh -c 'apt-get update -q && apt-get install -y fuse3 xvfb openbox xdotool x11-utils xclip dbus thunar libgtk-3-0t64 fonts-noto-core libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-cursor0 libxcb-util1 libxcb-render-util0 libxcb-image0 libxcb-shape0 libxcb-xkb1 libxcb-icccm4 libxcb-keysyms1'
 
-      - name: Download the app
+      - name: Download the installer
         uses: actions/download-artifact@v8
         with:
-          name: ${{ matrix.artifact }}
+          name: ${{ matrix.installer }}
 
-      - name: Unpack
-        shell: bash
-        run: tar -xf Cutout.tar
-
-      - name: Self-test
-        shell: bash
-        run: '"${{ matrix.program }}" --self-test'
-
-      # Real key events on a real screen, because the menu bar and the styles need one
-      - name: Use the app
+      # Both steps need a real screen, for the window, the menu bar and the styles.
+      - name: Install the app and check it
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session bash -c 'openbox & sleep 1; "$@"' _ uv run --script tools/drive_app.py "${{ matrix.program }}" pictures
+            xvfb-run -a -s "-screen 0 1280x900x24" uv run --script tools/smoke_test_installer.py "${{ matrix.installer }}" pictures
           else
-            uv run --script tools/drive_app.py "${{ matrix.program }}" pictures
+            uv run --script tools/smoke_test_installer.py "${{ matrix.installer }}" pictures
+          fi
+
+      - name: Use the app with real key events
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1280x900x24" dbus-run-session bash -c 'openbox & sleep 1; "$@"' _ uv run --script tools/drive_app.py "${{ matrix.installer }}" pictures
+          else
+            uv run --script tools/drive_app.py "$LOCALAPPDATA/Programs/Cutout/Cutout.exe" pictures
           fi
 
       - name: Upload the pictures
@@ -153,3 +145,23 @@ jobs:
           name: Pictures ${{ matrix.name }}
           path: pictures
           retention-days: 7
+
+  install-macos:
+    name: Install (macOS (arm64))
+    needs: build-macos
+    runs-on: macos-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Download the installer
+        uses: actions/download-artifact@v8
+        with:
+          name: Cutout-macos-arm64.dmg
+
+      - name: Install the app and check it
+        run: uv run --script tools/smoke_test_installer.py Cutout-macos-arm64.dmg pictures

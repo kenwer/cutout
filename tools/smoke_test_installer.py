@@ -57,7 +57,7 @@ elif sys.platform == "darwin":
     import Quartz  # pyright: ignore[reportMissingImports]
 
     def window_titles() -> list[str]:
-        """Return a title for each window of a Cutout. macOS only tells real ones with permission."""
+        """Return a made up title for each window of the app. The real ones need a permission."""
         windows = Quartz.CGWindowListCopyWindowInfo(
             Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID
         )
@@ -93,8 +93,8 @@ def is_open() -> bool:
     return any(TITLE.match(title) for title in window_titles())
 
 
-def check_window(what: str) -> None:
-    """Check that the window opens and stays open."""
+def check_window(what: str, process: subprocess.Popen[bytes] | None = None) -> None:
+    """Check that the window opens and stays open, and that the process still runs."""
     wait_until(is_open, f"the window opens {what}")
     deadline = time.monotonic() + STAYS_OPEN
     while time.monotonic() < deadline:
@@ -102,18 +102,19 @@ def check_window(what: str) -> None:
             raise SystemExit(f"The window closed again {what}")
         time.sleep(0.5)
     print(f"OK: it is still open after {STAYS_OPEN} seconds", flush=True)
+    if process:
+        expect(process.poll() is None, "the process still runs")
 
 
 @contextmanager
 def running(program: Path) -> Iterator[subprocess.Popen[bytes]]:
-    """Run the app, and check that it neither ends by itself nor prints an error of Python."""
+    """Run the app, and check that it prints no error of Python."""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         path = Path(folder) / "output.txt"
         with path.open("wb") as output:
             process = subprocess.Popen([program], stdout=output, stderr=subprocess.STDOUT)
         try:
             yield process
-            expect(process.poll() is None, "the app has not ended by itself")
         finally:
             process.terminate()
             process.wait(TIMEOUT)
@@ -125,8 +126,8 @@ def running(program: Path) -> Iterator[subprocess.Popen[bytes]]:
 def check_app(program: Path) -> None:
     """Run the self-test of an installed app and open its window."""
     subprocess.run([program, "--self-test"], check=True, timeout=TIMEOUT)
-    with running(program):
-        check_window("in the installed app")
+    with running(program) as app:
+        check_window("in the installed app", app)
 
 
 def test_macos(dmg: Path, pictures: Path) -> None:
@@ -152,8 +153,8 @@ def test_linux(appimage: Path, pictures: Path) -> None:
     expect("libfuse.so.2" not in libraries.stdout, "libfuse2 is not installed")
     appimage.chmod(0o755)
     subprocess.run([appimage, "--self-test"], check=True, timeout=TIMEOUT)
-    with running(appimage):
-        check_window("from the AppImage")
+    with running(appimage) as app:
+        check_window("from the AppImage", app)
         ImageGrab.grab().save(pictures / "appimage.png")
 
 
@@ -242,13 +243,13 @@ def test_windows(setup: Path, pictures: Path) -> None:
     with tempfile.TemporaryDirectory() as other, running(program) as app:
         photo = Path(other) / "photo.jpg"
         photo.write_text("a photo of the user")
-        check_window("before the update")
+        check_window("before the update", app)
         old.write_text("not in the new version")
         subprocess.run(["cmd", "/c", "mklink", "/J", folder / "link", other], check=True)
         update = subprocess.Popen([setup, *silent, "/RELAUNCH"])
         time.sleep(STAYS_OPEN)
         expect(update.poll() is None and old.exists(), "the installer waits for the app")
-        expect(app.poll() is None, "it has not closed the app")
+        expect(app.poll() is None and is_open(), "it has not closed the app")
         app.terminate()
         app.wait(TIMEOUT)
         expect(update.wait(600) == 0, "the update is installed")

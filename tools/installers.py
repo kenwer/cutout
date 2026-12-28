@@ -111,7 +111,7 @@ def _make_dmg(app: Path, target: Path, folder: Path) -> None:
 def _make_setup(app: Path, version: str, target: Path, folder: Path) -> None:
     compiler = shutil.which("ISCC")
     if not compiler:
-        program_files = Path(os.environ["ProgramFiles(x86)"])
+        program_files = Path(os.environ["PROGRAMFILES(X86)"])
         compiler = program_files / "Inno Setup 6" / "ISCC.exe"
         if not compiler.is_file():
             raise SystemExit("Install Inno Setup first: winget install JRSoftware.InnoSetup")
