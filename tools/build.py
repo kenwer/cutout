@@ -3,6 +3,7 @@
 The result is dist/Cutout.app on macOS and the folder dist/Cutout elsewhere.
 """
 
+import os
 import shutil
 import subprocess
 import sys
@@ -46,7 +47,10 @@ def platform_options() -> list[str]:
             "--msvc=latest",
         ]
     else:
-        options.append(f"--output-filename={APP_NAME}")
+        # Nuitka would run strip on all libraries. binutils cannot handle the libvips that the wheel
+        # for x86_64 contains, because patchelf has moved parts of it, and may damage it. The wheels
+        # hardly contain symbols anyway. main strips the program itself.
+        options += [f"--output-filename={APP_NAME}", "--unstripped"]
     return options
 
 
@@ -82,7 +86,11 @@ def main() -> int:
     bundle = sys.platform == "darwin"
     target = DIST_DIR / (f"{APP_NAME}.app" if bundle else APP_NAME)
     shutil.rmtree(target, ignore_errors=True)
-    result = subprocess.run(nuitka_command(), cwd=ROOT)
+    environment = dict(os.environ)
+    if sys.platform == "linux":
+        # Without the libraries, see platform_options. This saves 120 MB of debug information.
+        environment["LDFLAGS"] = f"{environment.get('LDFLAGS', '')} -s".strip()
+    result = subprocess.run(nuitka_command(), cwd=ROOT, env=environment)
     if result.returncode != 0:
         return result.returncode
     # Nuitka names its output after the package.

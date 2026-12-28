@@ -12,6 +12,7 @@ from threading import Thread
 
 import pytest
 from model_server import CONTENT, ModelServer, model_at, run_server
+from os_errors import missing_file_reason
 
 from cutout.core import model_download, model_installer
 from cutout.core.model_file import MODEL, MODEL_NAME, ModelError
@@ -304,7 +305,7 @@ def test_copy_from_a_file(
     [
         (b"x" * len(CONTENT), DAMAGED),
         (b"short", "The file is not the cutout model, or another version of it"),
-        (None, "The file cannot be read: No such file or directory"),
+        (None, f"The file cannot be read: {missing_file_reason()}"),
     ],
 )
 def test_a_wrong_file_is_refused(

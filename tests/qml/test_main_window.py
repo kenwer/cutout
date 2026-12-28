@@ -7,6 +7,7 @@ card: QT_QPA_PLATFORM=cocoa QT_QUICK_BACKEND=rhi uv run pytest tests/qml -k "not
 import os
 import subprocess
 import sys
+from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from itertools import pairwise
@@ -983,13 +984,17 @@ def test_controls_fit_in_the_smallest_window_during_an_export(
     buttons_that_fit(main)
     cancel = find_button(main, "Cancel export")
     assert cancel.property("availableWidth") >= cancel.property("implicitContentWidth")
-    # At the end of the button, where it has no text
     place = rectangle(cancel)
     assert place.right() <= main.window.width()
     assert place.bottom() <= main.window.height()
     ratio = main.window.effectiveDevicePixelRatio()
-    pixel = (QPointF(place.right() - 12, place.center().y()) * ratio).toPoint()
-    assert main.window.grabWindow().pixelColor(pixel).name() == "#d32f2f"
+    area = QRectF(place.topLeft() * ratio, place.size() * ratio).toRect()
+    button = main.window.grabWindow().copy(area)
+    pixels = Counter(
+        button.pixelColor(x, y).name() for x in range(area.width()) for y in range(area.height())
+    )
+    # The rest is its text, and the space around it in the macOS style.
+    assert pixels["#d32f2f"] > pixels.total() / 4
     (bar,) = (item for item in visible_items(main) if item.inherits("QQuickProgressBar"))
     assert rectangle(bar).right() <= place.left()
     assert rectangle(bar).bottom() <= main.window.height()
@@ -1080,7 +1085,9 @@ def test_status_line_shows_the_name_of_the_current_photo(
     qtbot: QtBot, main: Main, tmp_path: Path
 ) -> None:
     assert name_in_status_line(main).property("text") == "No photos"
-    names = ["a.png", "<b>b<b>.png", f"{LONG}07065.png"]
+    # Windows does not allow the characters of a tag in a name.
+    markup = "&lt;b.png" if sys.platform == "win32" else "<b>b<b>.png"
+    names = ["a.png", markup, f"{LONG}07065.png"]
     main.session.open(urls([write_photo(tmp_path / name, 30, 20) for name in names]))
 
     places = []

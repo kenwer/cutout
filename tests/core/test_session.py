@@ -1,9 +1,9 @@
-import os
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from fake_engine import FakeEngine
+from os_errors import missing_file_reason
 from PIL import Image
 
 from cutout.core.session import ComputeJob, DecodedPhoto, Job, LoadJob, PhotoState, Session
@@ -164,7 +164,7 @@ def test_unreadable_photos_and_photos_without_object_do_not_stop_the_others(
     run_all(session)
     assert states(session) == [FAILED, FAILED, FAILED, READY]
     assert [photo.error for photo in session.photos] == [
-        os.strerror(2),
+        missing_file_reason(),
         "Not a JPEG, HEIF, PNG or TIFF photo",
         "No object was found",
         "",
@@ -255,8 +255,9 @@ def test_few_photos_stay_decoded_and_all_masks_are_kept_compressed(tmp_path: Pat
     def check(running: list[Job]) -> None:
         nonlocal most
         # A job can hold the pixels of a photo that the session has dropped.
-        held = {photo.decoded for photo in session.photos if photo.decoded}
-        held |= {job.decoded for job in running if isinstance(job, ComputeJob)}
+        # Counted by identity, because all photos look the same and can have the same time.
+        held = {id(photo.decoded) for photo in session.photos if photo.decoded}
+        held |= {id(job.decoded) for job in running if isinstance(job, ComputeJob)}
         most = max(most, len(held))
         if len(running) == 2 and session.photos[10].mask:
             # Also covers photos that are no longer wanted when their job is done.

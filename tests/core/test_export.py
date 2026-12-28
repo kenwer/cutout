@@ -1,5 +1,6 @@
 import errno
 import os
+import sys
 import unicodedata
 from collections.abc import Iterator
 from pathlib import Path
@@ -245,6 +246,7 @@ def test_failure_leaves_the_folder_unchanged(
     assert content(folder) == before
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows ignores the mode of a folder")
 def test_folder_without_write_permission(folder: Path, target: ExportTarget) -> None:
     before = content(folder)
     folder.chmod(0o555)
@@ -264,6 +266,8 @@ def test_missing_folder(tmp_path: Path) -> None:
 
 def test_too_long_name(folder: Path) -> None:
     target = plan_one(Path("/a") / ("a" * 250 + ".jpg"), folder)
-    with pytest.raises(CutoutError, match=os.strerror(errno.ENAMETOOLONG)):
+    # What Windows answers to opening such a file
+    code = errno.EINVAL if sys.platform == "win32" else errno.ENAMETOOLONG
+    with pytest.raises(CutoutError, match=os.strerror(code)):
         write_export(NEW, target, OpenPhotos([]))
     assert content(folder) == {}

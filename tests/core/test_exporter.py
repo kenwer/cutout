@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 from fake_engine import FakeEngine
+from os_errors import missing_file_reason
 from PIL import Image
 
 from cutout.core import export, exporter
@@ -177,7 +178,7 @@ def test_failures_do_not_stop_the_others(paths: list[Path], tmp_path: Path, fold
         ExportFailure("notes.jpg", "The photo cannot be read: Not a JPEG, HEIF, PNG or TIFF photo"),
         ExportFailure("more.jpg", "The photo cannot be read: Not a JPEG, HEIF, PNG or TIFF photo"),
         ExportFailure("empty.png", "No object was found"),
-        ExportFailure("1.png", f"The photo cannot be read: {os.strerror(errno.ENOENT)}"),
+        ExportFailure("1.png", f"The photo cannot be read: {missing_file_reason()}"),
     ]
     assert names(folder) == ["0_cutout.png", "2_cutout.png"]
 

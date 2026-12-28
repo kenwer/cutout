@@ -1,6 +1,7 @@
 """Cutout engines for tests that need no model."""
 
 from threading import Semaphore
+from typing import ClassVar
 
 import numpy as np
 
@@ -18,8 +19,17 @@ class FakeEngine:
 class PausedEngine(FakeEngine):
     """Computes only as many cutouts as were allowed, and keeps the next one waiting."""
 
+    _created: ClassVar[list[PausedEngine]] = []
+
     def __init__(self, allowed: int = 0) -> None:
         self._allowed = Semaphore(allowed)
+        self._created.append(self)
+
+    @classmethod
+    def release_all(cls) -> None:
+        """Let every engine finish. Python waits for its threads before it exits."""
+        while cls._created:
+            cls._created.pop().allow(1000)
 
     def allow(self, count: int) -> None:
         """Let more computations finish."""
