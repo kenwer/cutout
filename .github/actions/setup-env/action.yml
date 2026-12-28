@@ -9,12 +9,12 @@ runs:
 
     - name: Install system dependencies
       # Importing QtGui needs libEGL and the xcb libraries on Linux, even on the
-      # offscreen platform the tests run on. Nuitka needs patchelf.
+      # offscreen platform the tests run on.
       if: runner.os == 'Linux'
       shell: bash
       # A hung package mirror otherwise holds the job until its own timeout.
       run: |
-        sudo timeout 5m sh -c 'apt-get update -q && apt-get install -y patchelf libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-util1 libxcb-render-util0 libxcb-image0 libxcb-shape0 libxcb-xkb1 libxcb-icccm4 libxcb-keysyms1'
+        sudo timeout 5m sh -c 'apt-get update -q && apt-get install -y libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-util1 libxcb-render-util0 libxcb-image0 libxcb-shape0 libxcb-xkb1 libxcb-icccm4 libxcb-keysyms1'
 
     - name: Install dependencies
       shell: bash

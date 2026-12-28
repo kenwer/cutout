@@ -38,6 +38,9 @@ dev = [
 # Only the build task needs this, so a plain `uv sync` does not install it
 build = [
     "nuitka>=4.4.1",
+    # Nuitka runs it on all libraries. 0.17 and 0.18, which Ubuntu 24.04 has, make the libvips for
+    # x86_64 crash when it is loaded.
+    "patchelf>=0.19.1; sys_platform == 'linux'",
 ]
 
 [tool.uv]
