@@ -287,7 +287,8 @@ def test_windows(setup: Path, pictures: Path) -> None:
     data.mkdir(exist_ok=True)
     model.write_text("the cutout model")
     uninstall()
-    wait_until(lambda: not data.exists() and not folder.exists(), "no folder is left")
+    wait_until(lambda: not data.exists(), "the folder of the model is gone")
+    wait_until(lambda: not folder.exists(), "the folder of the app is gone")
     expect(install() == 0, "it is installed for the next step")
 
 

@@ -56,6 +56,10 @@ Type: filesandordirs; Name: "{localappdata}\Cutout\cache\qtpipelinecache-*"
 Type: dirifempty; Name: "{localappdata}\Cutout\cache"
 Type: dirifempty; Name: "{localappdata}\Cutout"
 
+[Dirs]
+; Also removed if it was there before the installation, as with every update, but only if it is empty
+Name: "{app}"; Flags: uninsalwaysuninstall
+
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
