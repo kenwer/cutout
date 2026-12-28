@@ -15,6 +15,7 @@ from main_window import (
     click,
     click_button,
     exporter_of,
+    find_button,
     model_of,
     open_window,
     visible_texts,
@@ -339,10 +340,8 @@ def test_quit_closes_the_window(menus: Menus) -> None:
     menus.qtbot.waitUntil(lambda: not menus.window.isVisible())
 
 
-def test_menu_bar_is_above_the_photo(menus: Menus) -> None:
+def test_menu_bar_is_above_the_buttons(menus: Menus) -> None:
     bar = menus.find("QQuickMenuBarItem")
     assert set(bar) == {"&File", "&Edit", "&View", "&Help"}
-    view = menus.window.findChild(ViewTransformModel)
-    assert view
-    top = view.property("viewport").y()
+    top = find_button(menus.window, "Fit").mapToScene(QPointF(0, 0)).y()
     assert all(item.mapToScene(QPointF(0, item.height())).y() <= top for item in bar.values())

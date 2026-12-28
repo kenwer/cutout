@@ -966,13 +966,13 @@ def test_controls_fit_in_the_smallest_window_during_an_export(
 
 
 def buttons_that_fit(main: Main) -> list[QQuickItem]:
-    """Return the buttons below the photo, and check that nothing there is cut or overlaps."""
+    """Return the buttons above the photo, and check that nothing there is cut or overlaps."""
     buttons = [find_button(main, text) for text in ("Show original", "Fit", "100%")]
     controls = [background_box(main.window), *buttons]
     (bar,) = (item for item in visible_items(main) if item.inherits("QQuickToolBar"))
     places = [rectangle(item) for item in controls]
     photo = main.view.property("viewport")
-    assert rectangle(bar).topLeft() == photo.bottomLeft()
+    assert rectangle(bar).bottomLeft() == photo.topLeft()
     assert rectangle(bar).width() == photo.width()
     assert all(left.right() <= right.left() for left, right in pairwise(places))
     assert all(rectangle(bar).contains(place) for place in places)
@@ -1066,7 +1066,8 @@ def test_status_line_shows_the_name_of_the_current_photo(
         assert not label.property("truncated")
         places.append(main.view.property("viewport"))
     assert places[0] == places[1] == places[2]
-    assert places[0].top() == menu_bar_height(main)
+    (bar,) = (item for item in visible_items(main) if item.inherits("QQuickToolBar"))
+    assert places[0].top() == rectangle(bar).bottom()
 
 
 def test_name_that_does_not_fit_is_cut_and_has_a_tooltip(

@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Cutout
 
-// The controls for looking at the photo, below it. All other commands are only in the menu bar.
+// The controls for looking at the photo, above it. All other commands are only in the menu bar.
 ToolBar {
     id: root
 
@@ -25,8 +25,6 @@ ToolBar {
 
     signal originalHeld
     signal originalReleased
-
-    position: ToolBar.Footer
 
     RowLayout {
         id: controls

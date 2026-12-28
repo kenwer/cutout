@@ -257,7 +257,7 @@ ApplicationWindow {
             SplitView {
                 id: splitView
 
-                // So that the controls below the photo fit
+                // So that the controls above the photo fit
                 readonly property real photoMinimumWidth: Math.max(300, photoToolBar.fullWidth)
 
                 Layout.fillWidth: true
@@ -281,6 +281,24 @@ ApplicationWindow {
                     SplitView.fillWidth: true
                     SplitView.minimumWidth: splitView.photoMinimumWidth
                     spacing: 0
+
+                    // In the scope and not the header of the window, so that its controls pass the key O on
+                    PhotoToolBar {
+                        id: photoToolBar
+
+                        Layout.fillWidth: true
+                        appModel: app
+                        session: root.session
+                        backgrounds: backgroundModel
+                        fit: fitAction
+                        actualSize: actualSizeAction
+                        backgroundKey: app.shortcutText(backgroundShortcut.sequence)
+                        showsOriginal: root.showsOriginal
+                        blocked: root.dialogIsOpen
+                        keyTarget: keyScope
+                        onOriginalHeld: root.holdsOriginal = true
+                        onOriginalReleased: root.releaseOriginal()
+                    }
 
                     // Neutral, because a color would change how the edge of a cutout looks
                     Rectangle {
@@ -311,24 +329,6 @@ ApplicationWindow {
                             addFolder: addFolderAction
                             onModelRequested: modelFlow.offerAction.trigger()
                         }
-                    }
-
-                    // In the scope and not the footer of the window, so that its controls pass the key O on
-                    PhotoToolBar {
-                        id: photoToolBar
-
-                        Layout.fillWidth: true
-                        appModel: app
-                        session: root.session
-                        backgrounds: backgroundModel
-                        fit: fitAction
-                        actualSize: actualSizeAction
-                        backgroundKey: app.shortcutText(backgroundShortcut.sequence)
-                        showsOriginal: root.showsOriginal
-                        blocked: root.dialogIsOpen
-                        keyTarget: keyScope
-                        onOriginalHeld: root.holdsOriginal = true
-                        onOriginalReleased: root.releaseOriginal()
                     }
                 }
             }

@@ -28,7 +28,7 @@
 
 ### Changed
 
-- The controls for looking at the photo are below it. Photos are added and exported from the File menu, and an empty window has a button that adds a folder
+- The controls for looking at the photo are directly above it. Photos are added and exported from the File menu, and an empty window has a button that adds a folder
 - The name of the current photo is in the status line, and the list of photos can be made wider
 - While an export runs, the status line shows a progress bar and a red button that cancels it
 - The selected photo has the highlight color of the system, and the area around the photo is a neutral gray
