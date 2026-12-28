@@ -2,12 +2,14 @@
 # pyright: standard
 """Find the main object of a photo with BiRefNet, see ADR 0002."""
 
+import mmap
 import shutil
 from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
 
+from cutout.core.coreml_model import VERSION, convert_for_coreml
 from cutout.core.image_files import scale_mask, scale_pixels
 from cutout.core.model_file import MODEL, find_model
 from cutout.core.onnx_session import Processor, default_processor, load_session
@@ -30,7 +32,7 @@ class BiRefNet:
     It needs about 10 GB of memory on the CPU and 18 GB with CoreML.
     """
 
-    def __init__(self, model: Path, processor: Processor, coreml_cache: Path) -> None:
+    def __init__(self, model: Path | bytes, processor: Processor, coreml_cache: Path) -> None:
         self._session = load_session(model, processor, coreml_cache)
 
     def find_object(self, pixels: bytes, size: tuple[int, int]) -> bytes | None:
@@ -53,8 +55,8 @@ def load_birefnet(processor: Processor | None = None, folder: Path | None = None
     processor = processor or default_processor()
     if processor is not Processor.COREML_GPU:
         return BiRefNet(model, processor, cache)
-    remove_incomplete_cache(cache)
-    engine = BiRefNet(model, processor, cache)
+    remove_unusable_caches(cache)
+    engine = BiRefNet(_converted(model, cache.name), processor, cache)
     (cache / _COMPLETE).touch()
     return engine
 
@@ -69,18 +71,31 @@ def space_to_load() -> int:
 def _coreml_cache() -> Path:
     """Return the folder for the converted model, which can be made again at any time.
 
-    Its name changes with the model, because CoreML would not notice another one.
+    Its name changes with the model and its conversion, because CoreML would not notice another one.
     """
-    return Path.home() / "Library" / "Caches" / "cutout" / "coreml" / MODEL.sha256[:16]
+    name = f"{MODEL.sha256[:16]}v{VERSION}"
+    return Path.home() / "Library" / "Caches" / "cutout" / "coreml" / name
 
 
-def remove_incomplete_cache(cache: Path) -> None:
-    """Delete the converted model if the app ended while CoreML was writing it.
+def _converted(model: Path, cache_key: str) -> bytes:
+    """Return the content of the model file for CoreML."""
+    with (
+        model.open("rb") as file,
+        mmap.mmap(file.fileno(), 0, access=mmap.ACCESS_READ) as mapped,
+        memoryview(mapped) as content,
+    ):
+        return convert_for_coreml(content, cache_key)
 
-    CoreML would use it as it is, and then fail at every start.
+
+def remove_unusable_caches(cache: Path) -> None:
+    """Delete converted models of other versions, and one that is not complete.
+
+    If the app ends while CoreML is writing the model, CoreML would use it as it is, and then fail
+    at every start.
     """
-    if cache.exists() and not (cache / _COMPLETE).exists():
-        shutil.rmtree(cache)
+    for folder in cache.parent.glob("*"):
+        if folder != cache or not (folder / _COMPLETE).exists():
+            shutil.rmtree(folder)
 
 
 def model_input(pixels: bytes) -> NDArray[np.float32]:

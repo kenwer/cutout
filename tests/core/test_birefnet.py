@@ -89,16 +89,20 @@ def test_real_model(processor: Processor) -> None:
     assert engine.find_object(photo(with_beetle=False), SIZE) is None
 
 
-def test_a_cache_that_was_cut_off_is_deleted_before_loading(
+def test_old_and_cut_off_caches_are_deleted_before_loading(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
     monkeypatch.setattr(birefnet, "find_model", lambda _: tmp_path / "model.onnx")
+    monkeypatch.setattr(birefnet, "_converted", lambda *_: b"")
+    old = birefnet._coreml_cache().with_name("old")
+    old.mkdir(parents=True)
+    (old / "complete").touch()
     (tmp_path / "other").touch()
     existing: list[set[str]] = []
     end_early = True
 
-    def convert(_: Path, __: Processor, cache: Path) -> FakeSession:
+    def convert(_: bytes, __: Processor, cache: Path) -> FakeSession:
         existing.append({path.name for path in cache.glob("*")})
         cache.mkdir(parents=True, exist_ok=True)
         (cache / "converted").touch()
@@ -114,6 +118,7 @@ def test_a_cache_that_was_cut_off_is_deleted_before_loading(
     load_birefnet(Processor.COREML_GPU)
 
     assert existing == [set(), set(), {"converted", "complete"}]
+    assert not old.exists()
     assert (tmp_path / "other").exists()
 
 

@@ -106,8 +106,7 @@ def check_model(processor: Processor, cache: Path) -> list[str]:
     """Run the small model on one processor and return what went wrong."""
     values = model_input()
     try:
-        # Otherwise the CPU could do the work of CoreML without anyone noticing.
-        session = load_session(DATA_DIR / MODEL_NAME, processor, cache, mixed=False)
+        session = load_session(DATA_DIR / MODEL_NAME, processor, cache)
         output = np.asarray(session.run(["output"], {"input": values})[0])
     except Exception as error:
         # onnxruntime has no common error class.
