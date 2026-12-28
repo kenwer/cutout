@@ -12,10 +12,11 @@ on:
 permissions:
   contents: read
 
-# A new push to another branch than main replaces the run of the previous one.
+# A new push to another branch than main replaces the run of the previous one. On main, every run has
+# its own group, because one that waits for a Mac would otherwise hold back the next ones.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -59,10 +60,11 @@ jobs:
           program: ${{ matrix.program }}
           artifact: ${{ matrix.artifact }}
 
-  # Not in the matrix above, because the jobs below would then wait for a Mac, of which GitHub often
-  # has none.
+  # Not in the matrix above, because GitHub often has no Mac for a long time. The jobs below would wait
+  # for it, and a matrix cannot leave it out for the tmp branches.
   build-macos:
     name: Build (macOS (arm64))
+    if: ${{ !startsWith(github.ref, 'refs/heads/tmp/') }}
     runs-on: macos-latest
     timeout-minutes: 90
     env:

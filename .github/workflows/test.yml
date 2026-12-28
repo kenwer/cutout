@@ -12,10 +12,11 @@ on:
 permissions:
   contents: read
 
-# A new push to another branch than main replaces the run of the previous one.
+# A new push to another branch than main replaces the run of the previous one. On main, every run has
+# its own group, because one that waits for a Mac would otherwise hold back the next ones.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || github.ref }}
+  cancel-in-progress: true
 
 env:
   # Every uv command fails on a uv.lock that is out of date instead of re-locking
@@ -31,14 +32,35 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
-            name: macOS (arm64)
           - os: windows-latest
             name: Windows (x86_64)
           - os: ubuntu-24.04
             name: Linux (x86_64)
           - os: ubuntu-24.04-arm
             name: Linux (arm64)
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup environment
+        uses: ./.github/actions/setup-env
+
+      - name: Lint
+        run: uv run poe lint
+
+      - name: Test
+        # A failing linter must not hide the result of the tests
+        if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: uv run poe test
+
+  # Not in the matrix above, which cannot leave it out for the tmp branches. GitHub often has no Mac for
+  # a long time.
+  test-macos:
+    name: Test (macOS (arm64))
+    if: ${{ !startsWith(github.ref, 'refs/heads/tmp/') }}
+    runs-on: macos-latest
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@v7

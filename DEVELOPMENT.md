@@ -78,7 +78,7 @@ They run on `main` and for pull requests. To try a change before that, push it t
 | `tmp/<name>-build` | Build |
 | `tmp/<name>-all` | Both |
 
-A new push to such a branch cancels its previous run. The apps and pictures are kept for 7 days.
+These branches leave out macOS, because GitHub often has no Mac for a long time. Run `uv run poe gate`, `uv run poe build` and the self-test on a Mac instead. A new push to such a branch cancels its previous run. The apps and pictures are kept for 7 days.
 
 ## Code layout
 | Path | Content |
