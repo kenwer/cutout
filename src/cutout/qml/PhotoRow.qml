@@ -26,6 +26,9 @@ ItemDelegate {
         }
     }
 
+    // Denser than the styles, which leave room for touch
+    topPadding: Math.round(font.pixelSize / 4)
+    bottomPadding: topPadding
     leftPadding: 10
     // The scroll bar covers the edge.
     rightPadding: 20

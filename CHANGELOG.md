@@ -36,6 +36,7 @@
 - The selected photo has the highlight color of the system, and the area around the photo is a neutral gray
 - The smallest window is now 640 x 400
 - The status line is lower on macOS
+- The list shows more photos at once
 - Buttons, dialogs and colors look native on macOS, Windows and Linux
 - "Add photos..." and "Add folder..." start in the folder of the last photos, and the export dialog in the last export folder
 - Clearer messages: how many PNGs already exist, how many photos were not exported because of canceling, the name of the export folder, and a missing model only once
