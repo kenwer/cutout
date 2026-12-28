@@ -9,8 +9,12 @@ Pane {
 
     required property SessionViewModel session
     readonly property ModelViewModel model: session.model
+    readonly property bool isAboutModel: [SessionViewModel.NoPhotos, SessionViewModel.ModelMissing, SessionViewModel.ModelFailed].includes(session.message)
+    // Whether the status line has to say what is wrong with the model. Not while a photo is loading,
+    // because it would flash at every step through the photos.
+    readonly property bool omitsModelProblem: session.modelProblem !== "" && !model.active && !isAboutModel && session.message !== SessionViewModel.Loading
     // Whether the message can offer to get the model, or say how far that is
-    readonly property bool needsModel: session.needsModelFile && [SessionViewModel.NoPhotos, SessionViewModel.ModelMissing, SessionViewModel.ModelFailed].includes(session.message)
+    readonly property bool needsModel: session.needsModelFile && isAboutModel
     readonly property bool busy: {
         switch (session.message) {
         case SessionViewModel.Loading:
@@ -88,13 +92,18 @@ Pane {
             }
 
             Label {
-                Layout.alignment: Qt.AlignHCenter
-                visible: modelButton.visible && text !== ""
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                visible: text !== ""
+                wrapMode: Text.Wrap
                 textFormat: Text.PlainText
                 text: {
-                    if (root.model.canceled)
-                        return qsTr("You canceled it.");
-                    return root.session.message === SessionViewModel.NoPhotos ? qsTr("%1.").arg(root.session.modelProblem) : "";
+                    const parts = [];
+                    if (root.session.message === SessionViewModel.NoPhotos && root.session.modelProblem && !root.model.active)
+                        parts.push(qsTr("%1.").arg(root.session.modelProblem));
+                    if (modelButton.visible && root.model.canceled)
+                        parts.push(qsTr("You canceled it."));
+                    return parts.join("\n");
                 }
             }
 

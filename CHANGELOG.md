@@ -29,4 +29,5 @@
 
 - Buttons, dialogs and colors look native on macOS, Windows and Linux
 - "Open" and "Open folder" start in the folder of the last photos, and the export dialog in the last export folder
+- Clearer messages: how many PNGs already exist, how many photos were not exported because of canceling, the name of the export folder, and a missing model only once
 - [Dev] Reading HEIF photos needs slightly less memory

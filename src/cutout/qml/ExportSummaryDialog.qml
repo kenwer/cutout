@@ -32,6 +32,13 @@ AppDialog {
 
         Label {
             Layout.fillWidth: true
+            visible: root.exporter.summarySkipped > 0
+            wrapMode: Text.Wrap
+            text: qsTr("Not exported, because you canceled: %1").arg(root.exporter.summarySkipped)
+        }
+
+        Label {
+            Layout.fillWidth: true
             visible: root.exporter.summaryAdded > 0
             wrapMode: Text.Wrap
             text: qsTr("Not included, because they were opened during the export: %1").arg(root.exporter.summaryAdded)

@@ -107,6 +107,9 @@ class ExportViewModel(QObject):
     def _get_asking(self) -> bool:
         return self._exporter.phase is ExportPhase.ASKING
 
+    def _get_preparing(self) -> bool:
+        return self._exporter.preparing
+
     def _get_canceling(self) -> bool:
         return self._exporter.phase is ExportPhase.CANCELING
 
@@ -115,6 +118,10 @@ class ExportViewModel(QObject):
 
     def _get_folder(self) -> str:
         return str(self._folder or "")
+
+    def _get_folder_name(self) -> str:
+        # The root of a disk has no name.
+        return (self._folder.name or str(self._folder)) if self._folder else ""
 
     def _get_folder_url(self) -> QUrl:
         return folder_url(self._folder)
@@ -143,6 +150,9 @@ class ExportViewModel(QObject):
     def _get_summary_total(self) -> int:
         return self._exporter.summary.total if self._exporter.summary else 0
 
+    def _get_summary_skipped(self) -> int:
+        return self._exporter.summary.skipped if self._exporter.summary else 0
+
     def _get_summary_added(self) -> int:
         return self._exporter.summary.added if self._exporter.summary else 0
 
@@ -153,12 +163,15 @@ class ExportViewModel(QObject):
     # Photos are open, the model is loaded, and no export is active
     available = Property(bool, _get_available, notify=changed)
     active = Property(bool, is_active, notify=changed)
+    # Before the first file, also while the user has to decide
+    preparing = Property(bool, _get_preparing, notify=changed)
     # The user has to decide about the existing files
     asking = Property(bool, _get_asking, notify=changed)
     canceling = Property(bool, _get_canceling, notify=changed)
     interruptedByClosing = Property(bool, _get_interrupted_by_closing, notify=changed)
-    # Empty until a folder is chosen
+    # The path of the folder and what to call it, both empty until one is chosen
     folder = Property(str, _get_folder, notify=changed)
+    folderName = Property(str, _get_folder_name, notify=changed)
     folderUrl = Property(QUrl, _get_folder_url, notify=changed)
     # Why the last export could not start, or empty
     problem = Property(str, _get_problem, notify=changed)
@@ -170,6 +183,8 @@ class ExportViewModel(QObject):
     summaryCanceled = Property(bool, _get_summary_canceled, notify=summaryChanged)
     summaryExported = Property(int, _get_summary_exported, notify=summaryChanged)
     summaryTotal = Property(int, _get_summary_total, notify=summaryChanged)
+    # How many photos were not tried, because the export was canceled
+    summarySkipped = Property(int, _get_summary_skipped, notify=summaryChanged)
     # How many photos were opened during the export and are not part of it
     summaryAdded = Property(int, _get_summary_added, notify=summaryChanged)
     # The name and reason of each. Failures with the same reason follow each other.

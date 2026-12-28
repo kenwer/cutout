@@ -111,6 +111,7 @@ def test_missing_cutouts_are_awaited(session: Session, folder: Path) -> None:
 
     assert names(folder) == [f"{number}_cutout.png" for number in range(4)]
     assert summary == ExportSummary(folder, 4, 4, [], canceled=False, added=0)
+    assert summary.skipped == 0
 
 
 @pytest.mark.parametrize(("crop", "expected"), [(True, (31, 31)), (False, SIZE)])
@@ -188,10 +189,11 @@ def test_existing_files_are_asked_about_once(session: Session, folder: Path, rep
 
     export = plan(session, folder)
 
-    assert (export.phase, export.existing) == (ASKING, 2)
+    assert (export.phase, export.existing, export.preparing) == (ASKING, 2, True)
     compute_all(session)
     assert export.start_next_job() is None
     export.answer(replace=replace)
+    assert not export.preparing
     assert run_to_end(session, export).exported == 4
     if replace:
         assert names(folder) == [f"{number}_cutout.png" for number in range(4)]
@@ -236,7 +238,29 @@ def test_canceling_while_waiting_for_a_cutout_ends_at_once(session: Session, fol
     export.cancel()
 
     assert export.phase is IDLE
-    assert export.summary == ExportSummary(folder, 4, 0, [], canceled=True, added=0)
+    summary = export.summary
+    assert summary
+    assert summary == ExportSummary(folder, 4, 0, [], canceled=True, added=0)
+    assert summary.skipped == 4
+
+
+def test_photos_that_had_failed_before_canceling_are_not_counted_as_skipped(
+    paths: list[Path], tmp_path: Path, folder: Path
+) -> None:
+    notes = tmp_path / "notes.jpg"
+    notes.write_text("not a photo")
+    session = Session(FakeEngine())
+    session.add([*paths, notes])
+    compute_all(session)
+    export = plan(session, folder)
+    finish(session, export, start_write(export))
+
+    export.cancel()
+
+    summary = export.summary
+    assert summary
+    assert [failure.name for failure in summary.failures] == ["notes.jpg"]
+    assert (summary.total, summary.exported, summary.skipped) == (5, 1, 3)
 
 
 def test_finished_files_stay_after_canceling(

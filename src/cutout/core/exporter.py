@@ -69,6 +69,11 @@ class ExportSummary:
     # Photos that were opened during the export and are not part of it
     added: int
 
+    @property
+    def skipped(self) -> int:
+        """Return how many photos were not tried, because the export was canceled."""
+        return self.total - self.exported - len(self.failures)
+
 
 @dataclass(frozen=True)
 class ExportPlan:
@@ -223,6 +228,11 @@ class Exporter:
         return not self.active and has_model and len(self._session.photos) > 0
 
     @property
+    def preparing(self) -> bool:
+        """Return whether nothing can be written yet, so there is no progress to show."""
+        return self.phase in (ExportPhase.PLANNING, ExportPhase.ASKING)
+
+    @property
     def interrupted_by_closing(self) -> bool:
         """Return whether closing the app would stop work that the user expects to be done."""
         return self.phase in (ExportPhase.PLANNING, ExportPhase.WRITING)
@@ -334,13 +344,11 @@ class Exporter:
         return None
 
     def _next_write_job(self) -> WriteJob | None:
-        """Take the first photo with a cutout, and all that have failed before it."""
+        """Take the first photo with a cutout, and all that have failed."""
         assert self._plan
-        for photo, target in list(self._waiting.items()):
-            if photo.state is PhotoState.FAILED:
-                del self._waiting[photo]
-                self._fail(photo, photo.error if photo.readable else _unreadable(photo.error))
-            elif photo.mask:
+        self._take_failed()
+        for photo, target in self._waiting.items():
+            if photo.mask:
                 del self._waiting[photo]
                 return WriteJob(
                     photo,
@@ -352,6 +360,12 @@ class Exporter:
                     self._canceled,
                 )
         return None
+
+    def _take_failed(self) -> None:
+        for photo in list(self._waiting):
+            if photo.state is PhotoState.FAILED:
+                del self._waiting[photo]
+                self._fail(photo, photo.error if photo.readable else _unreadable(photo.error))
 
     def _protect_new_photos(self) -> None:
         if self._plan and self.active:
@@ -365,6 +379,8 @@ class Exporter:
     def _end(self) -> None:
         """Make the summary, unless the export has ended before it could write anything."""
         if self._has_answer:
+            # Canceling is not the reason why these have no PNG.
+            self._take_failed()
             reasons = list(dict.fromkeys(failure.reason for failure in self._failures))
             self.summary = ExportSummary(
                 self._folder,

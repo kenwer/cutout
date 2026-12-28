@@ -260,6 +260,70 @@ def test_a_damaged_model_can_be_replaced(setup: Setup) -> None:
     setup.wait_for_cutout()
 
 
+def model_reports(setup: Setup, reason: str) -> int:
+    """Return how often the window says what is wrong with the model."""
+    labels = (item for item in visible_items(setup.window) if item.inherits("QQuickText"))
+    return sum(label.property("text").count(reason) for label in labels)
+
+
+def not_working() -> CutoutEngine:
+    raise RuntimeError("no memory")
+
+
+@pytest.mark.parametrize(
+    ("state", "reason"),
+    [
+        ("missing", "The cutout model is missing"),
+        ("damaged", "The file is damaged"),
+        ("not working", "The cutout model could not be loaded: no memory"),
+    ],
+)
+def test_a_problem_with_the_model_is_reported_once(
+    setup: Setup, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, state: str, reason: str
+) -> None:
+    if state == "damaged":
+        setup.model_file.parent.mkdir()
+        setup.model_file.write_bytes(b"damaged")
+    elif state == "not working":
+        monkeypatch.setattr(setup.session, "_load_engine", not_working)
+    setup.session.loadModel()
+    setup.qtbot.waitUntil(lambda: setup.session.property("modelProblem") == reason)
+    can_get = state != "not working"
+
+    # A photo to look at
+    assert model_reports(setup, reason) == 1
+    assert ("Get the model..." in visible_texts(setup.window)) is can_get
+
+    # The message over the photo is about the photo.
+    notes = tmp_path / "notes.jpg"
+    notes.write_text("not a photo")
+    setup.session.open([QUrl.fromLocalFile(notes)])
+    setup.session.select(1)
+    setup.wait(f"! {reason}")
+    assert model_reports(setup, reason) == 1
+
+    # No photos
+    setup.session.clear()
+    setup.wait(f"{reason}.")
+    assert model_reports(setup, reason) == 1
+    assert ("Get the model..." in visible_texts(setup.window)) is can_get
+
+
+def test_the_missing_model_is_still_reported_after_canceling_without_photos(setup: Setup) -> None:
+    setup.session.clear()
+    setup.server.go_on.clear()
+    setup.offer()
+    setup.press(Key.Key_Return)
+    setup.accept()
+    setup.wait("Cancel download")
+    assert model_reports(setup, "is missing") == 0
+
+    click_button(setup.window, "Cancel download")
+
+    setup.wait("The cutout model is missing.\nYou canceled it.")
+    assert model_reports(setup, "is missing") == 1
+
+
 def test_about_names_the_model_and_its_license(setup: Setup) -> None:
     click_button(setup.window, "About")
     setup.wait("Close")

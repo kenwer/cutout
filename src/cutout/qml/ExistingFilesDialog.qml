@@ -8,6 +8,18 @@ AppDialog {
 
     required property ExportViewModel exporter
 
+    readonly property string existingText: {
+        const existing = exporter.existingCount;
+        const total = exporter.totalCount;
+        if (total === 1)
+            return qsTr("The PNG already exists in this folder.");
+        if (existing === total)
+            return qsTr("All %1 PNGs already exist in this folder.").arg(total);
+        if (existing === 1)
+            return qsTr("1 of the %1 PNGs already exists in this folder.").arg(total);
+        return qsTr("%1 of the %2 PNGs already exist in this folder.").arg(existing).arg(total);
+    }
+
     // A click next to the dialog would cancel the export by accident.
     closePolicy: Popup.CloseOnEscape
     title: qsTr("Replace existing files?")
@@ -21,7 +33,7 @@ AppDialog {
 
     contentItem: Label {
         wrapMode: Text.Wrap
-        text: qsTr("Files in the folder that have the name of a cutout: %1 of %2. Keeping both gives the new files a number.").arg(root.exporter.existingCount).arg(root.exporter.totalCount)
+        text: qsTr("%1 Keeping both gives the new files a number.").arg(root.existingText)
     }
 
     footer: DialogButtonBox {

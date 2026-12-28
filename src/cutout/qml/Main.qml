@@ -274,6 +274,8 @@ ApplicationWindow {
 
                         // In the middle, or at the bottom if there is an image to look at
                         PhotoMessage {
+                            id: photoMessage
+
                             anchors.horizontalCenter: parent.horizontalCenter
                             y: root.session.hasImage ? parent.height - height - 16 : (parent.height - height) / 2
                             width: Math.min(implicitWidth, parent.width - 32)
@@ -417,7 +419,7 @@ ApplicationWindow {
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         // Stays visible when it is empty, because it fills the line
-                        text: root.session.modelProblem && !root.session.model.active ? qsTr("! %1").arg(root.session.modelProblem) : ""
+                        text: photoMessage.omitsModelProblem ? qsTr("! %1").arg(root.session.modelProblem) : ""
                     }
                 }
 

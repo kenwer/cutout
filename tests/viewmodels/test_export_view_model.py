@@ -95,6 +95,17 @@ def test_the_photo_i_look_at_does_not_wait_for_the_export(
     assert names(folder) == [f"{number}_cutout.png" for number in range(6)]
 
 
+def test_the_root_of_a_disk_is_called_by_its_path(
+    start: Start, folder: Path, tmp_path: Path
+) -> None:
+    exporter = exporter_of(start(FakeEngine(), 1))
+    assert (exporter.property("folder"), exporter.property("folderName")) == ("", "")
+
+    for path, name in {folder: "export", Path(tmp_path.anchor): tmp_path.anchor}.items():
+        exporter.chooseFolder(QUrl.fromLocalFile(path))
+        assert (exporter.property("folder"), exporter.property("folderName")) == (str(path), name)
+
+
 def test_clearing_and_a_second_export_are_refused(qtbot: QtBot, start: Start, folder: Path) -> None:
     engine = PausedEngine()
     session = start(engine, 3)

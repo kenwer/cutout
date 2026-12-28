@@ -13,6 +13,8 @@ RowLayout {
             return qsTr("Canceling the export");
         if (exporter.totalCount === 0)
             return "";
+        if (exporter.preparing)
+            return qsTr("Preparing the export");
         return qsTr("Exporting: %1 of %2 done").arg(exporter.doneCount).arg(exporter.totalCount);
     }
 

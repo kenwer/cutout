@@ -68,6 +68,7 @@ def check_model(path: Path, sha256: str = MODEL.sha256) -> None:
     except FileNotFoundError as error:
         raise ModelMissingError("The cutout model is missing") from error
     except OSError as error:
-        raise ModelError(error.strerror or "The cutout model cannot be read") from error
+        reason = error.strerror or type(error).__name__
+        raise ModelError(f"The cutout model cannot be read: {reason}") from error
     if digest != sha256:
         raise ModelDamagedError("The file of the cutout model is damaged or another version")

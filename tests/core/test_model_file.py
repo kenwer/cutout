@@ -34,7 +34,7 @@ def test_damaged_model_is_not_loaded(tmp_path: Path) -> None:
 
 def test_unreadable_model_is_neither_missing_nor_damaged(tmp_path: Path) -> None:
     (tmp_path / MODEL_NAME).mkdir()
-    with pytest.raises(ModelError) as error:
+    with pytest.raises(ModelError, match="The cutout model cannot be read: ") as error:
         find_model(tmp_path)
     assert not isinstance(error.value, ModelMissingError | ModelDamagedError)
 

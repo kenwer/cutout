@@ -39,20 +39,46 @@ AppDialog {
         spacing: 4
 
         RowLayout {
+            id: folderRow
+
             spacing: 8
+
+            HoverHandler {
+                id: folderHover
+            }
+
+            // Not the attached one, which would be wider than the window for a long path
+            ToolTip {
+                id: pathTip
+
+                visible: root.exporter.folder !== "" && (folderHover.hovered || folderButton.visualFocus) && !folderButton.pressed
+                delay: Application.styleHints.mousePressAndHoldInterval
+                text: root.exporter.folder
+                x: (folderRow.width - width) / 2
+                width: Math.min(implicitWidth, folderRow.width)
+            }
+
+            // Otherwise a folder with a name like <b> would be shown as formatted text.
+            Binding {
+                target: pathTip.contentItem
+                property: "textFormat"
+                value: Text.PlainText
+            }
 
             Label {
                 Layout.fillWidth: true
-                text: root.exporter.folder ? root.exporter.folder : qsTr("No folder chosen")
+                text: root.exporter.folderName ? root.exporter.folderName : qsTr("No folder chosen")
                 textFormat: Text.PlainText
                 elide: Text.ElideMiddle
                 Accessible.name: qsTr("Folder: %1").arg(text)
+                Accessible.description: root.exporter.folder
             }
 
             DialogButton {
                 id: folderButton
 
                 text: qsTr("Choose folder...")
+                Accessible.description: root.exporter.folder
                 onClicked: folderDialog.open()
             }
         }

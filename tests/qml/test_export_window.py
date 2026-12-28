@@ -19,6 +19,7 @@ from main_window import (
 from model_server import no_installer
 from PIL import Image
 from PySide6.QtCore import QMetaObject, Qt, QUrl
+from PySide6.QtQml import QQmlExpression, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
@@ -123,6 +124,7 @@ def test_export_shows_progress_and_a_summary(export: Export) -> None:
         "The photo cannot be read: Not a JPEG, HEIF, PNG or TIFF photo:",
         "notes.jpg",
     } <= set(visible_texts(export.window))
+    assert not any("canceled" in text for text in visible_texts(export.window))
     assert export.names() == ["a_cutout.png", "b_cutout.png"]
     # "Close" has the focus.
     export.press(Key.Key_Return)
@@ -176,7 +178,8 @@ def test_the_chosen_folder_is_used(qtbot: QtBot, export: Export) -> None:
     dialog.setProperty("selectedFolder", QUrl.fromLocalFile(export.folder))
     QMetaObject.invokeMethod(dialog, "accept")
 
-    export.wait(str(export.folder))
+    export.wait("export")
+    assert str(export.folder) not in visible_texts(export.window)
     # The offscreen platform does not do this when another window closes.
     export.window.requestActivate()
     qtbot.waitUntil(lambda: focused_text(export.window) == "Export")
@@ -185,6 +188,40 @@ def test_the_chosen_folder_is_used(qtbot: QtBot, export: Export) -> None:
     qtbot.waitUntil(lambda: bool(open_dialogs(export.window, "QQuickFolderDialog")))
     (dialog,) = open_dialogs(export.window, "QQuickFolderDialog")
     assert dialog.property("currentFolder") == QUrl.fromLocalFile(export.folder)
+
+
+@pytest.mark.parametrize("way", ["mouse", "keyboard"])
+def test_the_path_of_the_folder_is_in_a_tooltip(export: Export, tmp_path: Path, way: str) -> None:
+    export.window.resize(560, 320)
+    # Names that would be formatted text, and a path that is wider than the window
+    folder = tmp_path / "<b>photos<" / "b>" / ("long name " * 12).strip() / "Fish"
+    folder.mkdir(parents=True)
+    export.exporter.chooseFolder(QUrl.fromLocalFile(folder))
+    QTest.keyClick(export.window, Key.Key_E, Qt.KeyboardModifier.ControlModifier)
+    export.wait("Fish")
+    assert str(folder) not in visible_texts(export.window)
+
+    if way == "mouse":
+        (label,) = (
+            item for item in visible_items(export.window) if item.property("text") == "Fish"
+        )
+        center = label.mapToScene(label.boundingRect().center()).toPoint()
+        QTest.mouseMove(export.window, center)
+    else:
+        export.tab_to("Choose folder...")
+
+    export.wait(str(folder))
+    (tip,) = (item for item in visible_items(export.window) if item.property("text") == str(folder))
+    assert 0 <= tip.mapToScene(tip.boundingRect().topLeft()).x() < right_end(tip) <= 560
+    assert tip.property("lineCount") > 1
+    context = qmlContext(tip)
+    assert context
+    is_plain = QQmlExpression(context, tip, "textFormat === Text.PlainText")
+    assert is_plain.evaluate() == (True, False)
+
+    # Escape is for the dialog, not only for the tooltip.
+    export.press(Key.Key_Escape)
+    export.wait("Export all cutouts as PNG", visible=False)
 
 
 def test_a_folder_that_is_gone_can_be_replaced(export: Export) -> None:
@@ -216,6 +253,7 @@ def test_existing_files_are_asked_about_with_the_keyboard(
     old.write_text("old")
     export.start()
     export.wait("Replace existing files?")
+    assert "Preparing the export" in visible_texts(export.window)
     assert not find_button(export.window, "Clear list").isEnabled()
 
     export.press(*keys)
@@ -231,6 +269,30 @@ def test_existing_files_are_asked_about_with_the_keyboard(
     assert (old.read_bytes() == b"old") is (len(expected) == 3)
 
 
+@pytest.mark.parametrize(
+    ("photos", "existing", "text"),
+    [
+        (3, 2, "2 of the 3 PNGs already exist in this folder."),
+        (3, 1, "1 of the 3 PNGs already exists in this folder."),
+        (3, 3, "All 3 PNGs already exist in this folder."),
+        (1, 1, "The PNG already exists in this folder."),
+    ],
+)
+def test_the_question_says_how_many_files_exist(
+    export: Export, tmp_path: Path, photos: int, existing: int, text: str
+) -> None:
+    names = ("a", "b", "notes")
+    if photos == 1:
+        export.session.clear()
+        export.session.open([QUrl.fromLocalFile(tmp_path / "a.png")])
+    for name in names[:existing]:
+        (export.folder / f"{name}_cutout.png").touch()
+
+    export.start()
+
+    export.wait(f"{text} Keeping both gives the new files a number.")
+
+
 def test_an_export_can_be_canceled_during_a_computation(export: Export) -> None:
     export.engine.allow(1)
     export.start()
@@ -240,7 +302,11 @@ def test_an_export_can_be_canceled_during_a_computation(export: Export) -> None:
 
     # The second photo is still computing.
     export.wait("Export canceled")
-    assert "1 of 3 cutouts were exported." in visible_texts(export.window)
+    assert {
+        "1 of 3 cutouts were exported.",
+        "Not exported, because you canceled: 1",
+        "! 1 failed",
+    } <= set(visible_texts(export.window))
     assert export.names() == ["a_cutout.png"]
 
 
