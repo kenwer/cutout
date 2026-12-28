@@ -9,9 +9,9 @@ from PySide6.QtCore import QObject, Signal, Slot
 
 logger = logging.getLogger(__name__)
 
-# One each to load, compute and export a photo and to make the image for the screen. The model is
-# downloaded and loaded before the first photo is computed.
-_THREADS = 4
+# One each to load, compute, export and reveal a photo and to make the image for the screen. The
+# model is downloaded and loaded before the first photo is computed.
+_THREADS = 5
 
 # Never deleted, because the last reference could be the one of a worker thread. It would delete the
 # QObject while the GUI thread delivers its last signal, and crash the app.

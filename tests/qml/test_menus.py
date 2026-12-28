@@ -4,6 +4,7 @@ Without a display the menus are in the window, as on Windows and Linux. What mac
 only visible in the running app.
 """
 
+import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 
@@ -18,18 +19,27 @@ from main_window import (
     find_button,
     model_of,
     open_window,
+    visible_items,
     visible_texts,
 )
 from model_server import no_installer
 from PIL import Image
 from PySide6.QtCore import QObject, QPointF, Qt, QUrl
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlProperty, qmlContext
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
 
 from cutout.core.cutout_engine import CutoutEngine
+from cutout.core.file_manager import Revealed
 from cutout.core.model_file import ModelMissingError
-from cutout.viewmodels import AppViewModel, BackgroundModel, SessionViewModel, ViewTransformModel
+from cutout.viewmodels import (
+    AppViewModel,
+    BackgroundModel,
+    SessionViewModel,
+    ViewTransformModel,
+    session_view_model,
+)
 
 Key = Qt.Key
 CTRL = Qt.KeyboardModifier.ControlModifier
@@ -38,6 +48,9 @@ NEXT_BACKGROUND = "Next background (B)"
 PREVIOUS_PHOTO, NEXT_PHOTO = (
     f"{name} photo ({AppViewModel().shortcutText(key)})"
     for name, key in (("Previous", "Up"), ("Next", "Down"))
+)
+REVEAL = {"darwin": "Reveal in Finder", "win32": "Show in Explorer"}.get(
+    sys.platform, "Show in file manager"
 )
 CHOICES = {"Checkered", "White", "Black"}
 ALWAYS = {
@@ -50,7 +63,17 @@ ALWAYS = {
     *CHOICES,
 }
 # The photos are so small that "Fit" already shows them as large as possible.
-WITH_PHOTOS = {"Clear list", "Export...", PREVIOUS_PHOTO, NEXT_PHOTO, "Zoom out", "Fit", "100%"}
+WITH_PHOTOS = {
+    REVEAL,
+    "Copy filename",
+    "Clear list",
+    "Export...",
+    PREVIOUS_PHOTO,
+    NEXT_PHOTO,
+    "Zoom out",
+    "Fit",
+    "100%",
+}
 
 
 class Menus(MenuBar):
@@ -352,3 +375,106 @@ def test_menu_bar_is_above_the_buttons(menus: Menus) -> None:
     assert set(bar) == {"&File", "&Edit", "&View", "&Help"}
     top = find_button(menus.window, "Fit").mapToScene(QPointF(0, 0)).y()
     assert all(item.mapToScene(QPointF(0, item.height())).y() <= top for item in bar.values())
+
+
+def right_click(menus: Menus, photo: str) -> None:
+    """Click on a photo of the list with the right button."""
+    (row,) = (item for item in visible_items(menus.window) if item.property("name") == photo)
+    right_click_at(menus, row.mapToScene(QPointF(row.width() / 2, row.height() / 2)))
+
+
+def right_click_at(menus: Menus, position: QPointF) -> None:
+    button, key = Qt.MouseButton.RightButton, Qt.KeyboardModifier.NoModifier
+    QTest.mouseClick(menus.window, button, key, position.toPoint())
+    # The items only get their positions with the next frame.
+    menus.window.grabWindow()
+
+
+def test_right_click_opens_a_menu_for_the_photo(
+    menus: Menus, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    revealed: list[Path] = []
+
+    def reveal(path: Path) -> Revealed:
+        revealed.append(path)
+        return Revealed.SELECTED
+
+    monkeypatch.setattr(session_view_model, "reveal", reveal)
+
+    right_click(menus, "b.png")
+
+    assert menus.session.property("currentName") == "b.png"
+    assert set(menus.items()) == {REVEAL, "Copy filename", "Clear list"}
+    click(menus.window, menus.items()[REVEAL])
+    menus.qtbot.waitUntil(lambda: revealed == [tmp_path / "b.png"])
+    menus.qtbot.waitUntil(lambda: not menus.items())
+
+    right_click(menus, "a.png")
+    click(menus.window, menus.items()["Copy filename"])
+    assert QGuiApplication.clipboard().text() == "a.png"
+    menus.qtbot.waitUntil(lambda: not menus.items())
+
+    right_click(menus, "a.png")
+    click(menus.window, menus.items()["Clear list"])
+    menus.wait("Clear the list?")
+    assert menus.session.property("count") == 3
+
+
+def test_right_click_below_the_photos_opens_no_menu(menus: Menus) -> None:
+    (row,) = (item for item in visible_items(menus.window) if item.property("name") == "c.jpg")
+
+    right_click_at(menus, row.mapToScene(QPointF(row.width() / 2, row.height() * 2)))
+    menus.qtbot.wait(100)
+
+    assert not menus.items()
+    assert menus.session.property("currentIndex") == 0
+
+
+def test_arrow_keys_move_in_the_menu_of_a_photo(menus: Menus) -> None:
+    right_click(menus, "b.png")
+
+    QTest.keyClick(menus.window, Key.Key_Down)
+    QTest.keyClick(menus.window, Key.Key_Down)
+
+    chosen = {text for text, item in menus.items().items() if item.property("highlighted")}
+    assert chosen == {"Copy filename"}
+    assert menus.session.property("currentName") == "b.png"
+
+
+def test_menu_of_a_photo_ends_holding_the_original(menus: Menus) -> None:
+    QTest.keyPress(menus.window, Key.Key_O)
+    assert menus.shows_original()
+
+    right_click(menus, "a.png")
+
+    assert not menus.shows_original()
+    QTest.keyRelease(menus.window, Key.Key_O)
+
+
+def test_list_cannot_be_cleared_from_its_menu_during_an_export(
+    menus: Menus, engine: PausedEngine, tmp_path: Path
+) -> None:
+    path = tmp_path / "d.png"
+    Image.new("RGB", (60, 50), "white").save(path)
+    menus.session.open([QUrl.fromLocalFile(path)])
+    target = tmp_path / "export"
+    target.mkdir()
+    exporter = exporter_of(menus.session)
+    exporter.chooseFolder(QUrl.fromLocalFile(target))
+    exporter.start(True)
+    menus.wait("Exporting: 3 of 4 done")
+
+    right_click(menus, "a.png")
+
+    enabled = {text for text, item in menus.items().items() if item.isEnabled()}
+    assert enabled == {REVEAL, "Copy filename"}
+
+
+def test_status_line_says_that_the_file_is_gone(menus: Menus, tmp_path: Path) -> None:
+    (tmp_path / "a.png").unlink()
+
+    menus.choose("&Edit", REVEAL)
+
+    menus.wait("! a.png no longer exists")
+    menus.choose("&View", NEXT_PHOTO)
+    menus.wait("! a.png no longer exists", visible=False)

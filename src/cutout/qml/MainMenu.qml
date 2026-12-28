@@ -12,6 +12,8 @@ MenuBar {
     required property Action addFolder
     required property Action exportAll
     required property Action cancelExport
+    required property Action reveal
+    required property Action copyName
     required property Action clearList
     required property Action keepOriginal
     required property Action nextBackground
@@ -84,6 +86,16 @@ MenuBar {
         id: editMenu
 
         title: qsTr("&Edit")
+
+        MenuItem {
+            action: root.reveal
+        }
+
+        MenuItem {
+            action: root.copyName
+        }
+
+        MenuSeparator {}
 
         MenuItem {
             action: root.clearList

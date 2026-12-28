@@ -57,6 +57,8 @@ GridLayout {
             visible: text !== ""
             text: {
                 const parts = [];
+                if (root.session.revealProblem)
+                    parts.push(qsTr("! %1").arg(root.session.revealProblem));
                 if (root.session.addedCount > 0)
                     parts.push(qsTr("Added: %1").arg(root.session.addedCount));
                 if (root.session.knownCount > 0)

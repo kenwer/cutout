@@ -34,6 +34,8 @@ ApplicationWindow {
         addFolder: addFolderAction
         exportAll: exportFlow.action
         cancelExport: exportFlow.cancelAction
+        reveal: revealAction
+        copyName: copyNameAction
         clearList: clearAction
         keepOriginal: keepOriginalAction
         nextBackground: nextBackgroundAction
@@ -83,6 +85,31 @@ ApplicationWindow {
         shortcut: "Ctrl+Shift+O"
         enabled: !root.dialogIsOpen
         onTriggered: addFolderDialog.open()
+    }
+
+    Action {
+        id: revealAction
+
+        text: {
+            switch (Qt.platform.os) {
+            case "osx":
+                return qsTr("Reveal in Finder");
+            case "windows":
+                return qsTr("Show in Explorer");
+            default:
+                return qsTr("Show in file manager");
+            }
+        }
+        enabled: !root.dialogIsOpen && root.session.count > 0
+        onTriggered: root.session.revealCurrent()
+    }
+
+    Action {
+        id: copyNameAction
+
+        text: qsTr("Copy filename")
+        enabled: !root.dialogIsOpen && root.session.count > 0
+        onTriggered: root.session.copyCurrentName()
     }
 
     Action {
@@ -244,6 +271,16 @@ ApplicationWindow {
         }
     }
 
+    PhotoMenu {
+        id: photoMenu
+
+        reveal: revealAction
+        copyName: copyNameAction
+        clearList: clearAction
+        // A native menu gets the release of the key, but the window keeps the focus.
+        onAboutToShow: root.holdsOriginal = false
+    }
+
     AboutDialog {
         id: aboutDialog
 
@@ -301,6 +338,7 @@ ApplicationWindow {
                     SplitView.minimumWidth: 150
                     SplitView.maximumWidth: splitView.width - splitView.photoMinimumWidth
                     session: root.session
+                    menu: photoMenu
                 }
 
                 ColumnLayout {

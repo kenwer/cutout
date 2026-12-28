@@ -6,9 +6,11 @@ from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import Property, QObject, QSizeF, QUrl, Signal, Slot
+from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtQml import QmlElement
 
 from cutout.core.cutout_engine import CutoutEngine, EngineProblem, try_load
+from cutout.core.file_manager import Revealed, reveal
 from cutout.core.image_files import PHOTO_SUFFIXES, photos_in_folder
 from cutout.core.main_view import main_message
 from cutout.core.model_installer import ModelInstaller
@@ -69,7 +71,7 @@ class SessionViewModel(QObject):
         self._exporter.photoOutdated.connect(self._reload)
         self._model = ModelViewModel(installer, self._workers)
         self._model.installed.connect(self.loadModel)
-        self._forget_opening()
+        self._forget_messages()
 
     @property
     def tile_provider(self) -> TileProvider:
@@ -119,20 +121,21 @@ class SessionViewModel(QObject):
         self._refused = len(urls) - len(paths)
         self._added = self._get_count() - count
         self._known = len(photos) - self._added
+        self._reveal_problem = ""
         self._update()
 
     @Slot(int)
     def select(self, index: int) -> None:
         """Make a photo of the list the current one."""
         self._session.select(index)
-        self._forget_opening()
+        self._forget_messages()
         self._update()
 
     @Slot(int)
     def step(self, distance: int) -> None:
         """Go up or down in the list."""
         self._session.step(distance)
-        self._forget_opening()
+        self._forget_messages()
         self._update()
 
     @Slot()
@@ -147,10 +150,40 @@ class SessionViewModel(QObject):
         if self._exporter.is_active():
             return
         self._photos.clear()
-        self._forget_opening()
+        self._forget_messages()
         self._update()
 
-    def _forget_opening(self) -> None:
+    @Slot()
+    def revealCurrent(self) -> None:
+        """Show the file of the current photo in the file manager."""
+        if photo := self._session.current:
+            self._reveal_problem = ""
+            self._workers.run(partial(reveal, photo.path), partial(self._on_revealed, photo))
+            self.changed.emit()
+
+    @Slot()
+    def copyCurrentName(self) -> None:
+        """Copy the file name of the current photo, without its folder."""
+        if photo := self._session.current:
+            QGuiApplication.clipboard().setText(photo.path.name)
+
+    def _on_revealed(self, photo: Photo, result: Revealed) -> None:
+        problem = ""
+        if result is Revealed.MISSING:
+            problem = f"{photo.path.name} no longer exists"
+        elif result is Revealed.NOT_SELECTED and not QDesktopServices.openUrl(
+            folder_url(photo.path.parent)
+        ):
+            problem = f"The folder of {photo.path.name} could not be opened"
+        # The user may have gone to another photo in the meantime.
+        if problem and photo is self._session.current:
+            # It replaces the older message about the last opening.
+            self._forget_messages()
+            self._reveal_problem = problem
+            self.changed.emit()
+
+    def _forget_messages(self) -> None:
+        self._reveal_problem = ""
         self._added = 0
         self._known = 0
         self._empty_folders = 0
@@ -233,6 +266,9 @@ class SessionViewModel(QObject):
     def _get_refused_count(self) -> int:
         return self._refused
 
+    def _get_reveal_problem(self) -> str:
+        return self._reveal_problem
+
     def _get_photo_folder(self) -> QUrl:
         return folder_url(self._photo_folder)
 
@@ -278,6 +314,8 @@ class SessionViewModel(QObject):
     knownCount = Property(int, _get_known_count, notify=changed)
     emptyFolderCount = Property(int, _get_empty_folder_count, notify=changed)
     refusedCount = Property(int, _get_refused_count, notify=changed)
+    # Why the file of the current photo could not be shown in the file manager, or empty
+    revealProblem = Property(str, _get_reveal_problem, notify=changed)
     # Where the last opened photo is, also after the list is cleared. Empty before the first photo.
     photoFolder = Property(QUrl, _get_photo_folder, notify=changed)
     hasImage = Property(bool, _get_has_image, notify=imageChanged)

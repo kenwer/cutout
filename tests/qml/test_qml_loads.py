@@ -83,6 +83,10 @@ def test_qml_file_loads_without_warnings(qtbot: QtBot, path: Path) -> None:
     action.setData(b"import QtQuick.Controls\nAction {}", QUrl())
     names = re.findall(r"required property Action (\w+)", path.read_text())
     properties = {name: action.create() for name in names} | INITIAL_PROPERTIES.get(path.name, {})
+    menu = QQmlComponent(engine)
+    menu.setData(b"import QtQuick.Controls\nMenu {}", QUrl())
+    names = re.findall(r"required property Menu (\w+)", path.read_text())
+    properties |= {name: menu.create() for name in names}
     component = QQmlComponent(engine, str(path))
     item = component.createWithInitialProperties(properties)
     assert item is not None, component.errorString()

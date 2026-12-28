@@ -123,7 +123,7 @@ def screenshot() -> int:
     from fake_engine import PausedEngine
     from main_window import exporter_of, model_of
     from model_server import no_installer, run_server
-    from PySide6.QtCore import QDeadlineTimer, QEvent, Qt, QUrl
+    from PySide6.QtCore import QDeadlineTimer, QEvent, QPoint, Qt, QUrl
     from PySide6.QtGui import QColor, QGuiApplication, QImage
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtQuick import QQuickWindow
@@ -208,6 +208,11 @@ def screenshot() -> int:
         save(session, window, "ready-white")
         choose_background(window, "Black")
         save(session, window, "ready-black")
+        # A native menu would not be in the picture and wait for the user.
+        if offscreen:
+            QTest.mouseClick(window, Qt.MouseButton.RightButton, pos=QPoint(60, 50))
+            save(session, window, "photo-menu")
+            QTest.keyClick(window, Qt.Key.Key_Escape)
         QTest.keyPress(window, Qt.Key.Key_O)
         save(session, window, "original")
         QTest.keyRelease(window, Qt.Key.Key_O)

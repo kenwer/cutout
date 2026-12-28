@@ -10,8 +10,9 @@ from pytestqt.qtbot import QtBot
 
 from cutout.core import main_view
 from cutout.core.cutout_engine import CutoutEngine
+from cutout.core.file_manager import Revealed
 from cutout.core.model_file import ModelDamagedError, ModelMissingError
-from cutout.viewmodels import SessionViewModel, current_image
+from cutout.viewmodels import SessionViewModel, current_image, session_view_model
 from cutout.viewmodels.qt_types import qml_name
 
 Message = SessionViewModel.Message
@@ -312,3 +313,28 @@ def test_file_dialog_shows_camera_names(qtbot: QtBot, start: Open) -> None:
     patterns = start(FakeEngine).property("filePatterns").split()
 
     assert {"*.jpg", "*.JPG", "*.HIF", "*.heic", "*.tiff"} <= set(patterns)
+
+
+@pytest.mark.parametrize("opens", [True, False])
+def test_the_folder_is_opened_if_the_file_cannot_be_selected(
+    qtbot: QtBot, start: Open, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, opens: bool
+) -> None:
+    opened: list[QUrl] = []
+
+    class FileManager:
+        @staticmethod
+        def openUrl(url: QUrl) -> bool:
+            opened.append(url)
+            return opens
+
+    monkeypatch.setattr(session_view_model, "QDesktopServices", FileManager)
+    monkeypatch.setattr(session_view_model, "reveal", lambda path: Revealed.NOT_SELECTED)
+    session = start(FakeEngine)
+    session.revealCurrent()
+    session.open([save_photo(tmp_path / "a.png")])
+
+    session.revealCurrent()
+
+    qtbot.waitUntil(lambda: opened == [QUrl.fromLocalFile(tmp_path)])
+    problem = "" if opens else "The folder of a.png could not be opened"
+    wait_for(qtbot, session, revealProblem=problem)

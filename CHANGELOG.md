@@ -17,6 +17,7 @@
 - A menu bar with all commands and their shortcuts
 - "About" shows the version, the source of the cutout model and its licenses
 - Buttons, menu commands and shortcuts to zoom in and out
+- A right click on a photo in the list opens a menu that shows its file in the file manager, copies its name or clears the list. The new commands are also in the Edit menu
 - [Dev] Project scaffold with an empty main window
 - [Dev] Standalone app build with Nuitka, tested on macOS
 - [Dev] `--self-test` option that checks the image libraries, `onnxruntime` and zstd in the packaged app

@@ -9,6 +9,7 @@ Rectangle {
     id: root
 
     required property SessionViewModel session
+    required property Menu menu
 
     color: palette.base
 
@@ -30,6 +31,8 @@ Rectangle {
             width: ListView.view.width
             highlighted: ListView.isCurrentItem
             onClicked: root.session.select(index)
+            ContextMenu.menu: root.menu
+            ContextMenu.onRequested: root.session.select(index)
         }
     }
 }
