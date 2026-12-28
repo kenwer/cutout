@@ -1,8 +1,8 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 
 // Names the app and the cutout model with its source and licenses
-Dialog {
+AppDialog {
     id: root
 
     required property string source
@@ -10,9 +10,7 @@ Dialog {
     required property real maximumHeight
     readonly property string introduction: [qsTr("Cutout is free software under the AGPL-3.0-or-later license. The cutout model is a separate work with its own licenses, which are shown below."), qsTr("Model: BiRefNet-V2-DIS5K by Peng Zheng, under the MIT License and the DINOv3 License"), qsTr("Source: %1").arg(source), qsTr("**Built with DINOv3.** Publications of research that used the model must acknowledge DINOv3.")].join("\n\n")
 
-    anchors.centerIn: parent
     height: Math.min(implicitHeight, maximumHeight)
-    modal: true
     onOpened: closeButton.takeFocus()
 
     // One text, so that all of it can be scrolled in a small window
@@ -22,6 +20,9 @@ Dialog {
     }
 
     footer: DialogButtonBox {
+        padding: 16
+        topPadding: 0
+
         DialogButton {
             id: closeButton
 

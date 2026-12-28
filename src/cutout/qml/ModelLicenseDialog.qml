@@ -1,17 +1,15 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 
 // Shows the licenses of the cutout model, which the user has to accept
-Dialog {
+AppDialog {
     id: root
 
     required property string markdown
     required property real maximumHeight
 
-    anchors.centerIn: parent
     height: Math.min(implicitHeight, maximumHeight)
-    modal: true
     title: qsTr("License of the cutout model")
     onOpened: licenseText.takeFocus()
 
@@ -34,6 +32,9 @@ Dialog {
     }
 
     footer: DialogButtonBox {
+        padding: 16
+        topPadding: 0
+
         DialogButton {
             text: qsTr("Decline")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole

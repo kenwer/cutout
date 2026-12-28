@@ -27,4 +27,5 @@
 
 ### Changed
 
+- Buttons, dialogs and colors look native on macOS, Windows and Linux
 - [Dev] Reading HEIF photos needs slightly less memory

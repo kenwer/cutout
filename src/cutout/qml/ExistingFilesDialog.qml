@@ -1,18 +1,17 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Cutout
 
 // Asks once what happens to all existing files, before anything is written
-Dialog {
+AppDialog {
     id: root
 
     required property ExportViewModel exporter
 
-    anchors.centerIn: parent
-    modal: true
     // A click next to the dialog would cancel the export by accident.
     closePolicy: Popup.CloseOnEscape
     title: qsTr("Replace existing files?")
+    onAccepted: exporter.answer(true)
     onOpened: cancelButton.takeFocus()
     // Also after Escape. An answer has already ended the question.
     onClosed: {
@@ -26,6 +25,9 @@ Dialog {
     }
 
     footer: DialogButtonBox {
+        padding: 16
+        topPadding: 0
+
         DialogButton {
             id: cancelButton
 
@@ -41,8 +43,7 @@ Dialog {
 
         DialogButton {
             text: qsTr("Replace")
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: root.exporter.answer(true)
+            DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
         }
     }
 }

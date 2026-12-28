@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 
 // A button for an Action, with its shortcut in the tooltip
 Button {

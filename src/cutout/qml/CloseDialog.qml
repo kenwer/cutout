@@ -1,12 +1,10 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 
 // Asks before the window is closed during an export
-Dialog {
+AppDialog {
     id: root
 
-    anchors.centerIn: parent
-    modal: true
     title: qsTr("Stop the export?")
     onOpened: continueButton.takeFocus()
 
@@ -16,6 +14,9 @@ Dialog {
     }
 
     footer: DialogButtonBox {
+        padding: 16
+        topPadding: 0
+
         DialogButton {
             id: continueButton
 

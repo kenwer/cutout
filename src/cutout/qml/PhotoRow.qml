@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Cutout
 
@@ -25,6 +25,8 @@ ItemDelegate {
         }
     }
 
+    // The scroll bar covers the edge.
+    rightPadding: 20
     Accessible.name: qsTr("%1, %2").arg(name).arg(status)
     Accessible.selected: highlighted
 

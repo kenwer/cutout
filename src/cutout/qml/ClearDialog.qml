@@ -1,14 +1,12 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 
 // Asks before all photos are removed from the list
-Dialog {
+AppDialog {
     id: root
 
     required property int count
 
-    anchors.centerIn: parent
-    modal: true
     title: qsTr("Clear the list?")
     onOpened: cancelButton.takeFocus()
 
@@ -18,6 +16,9 @@ Dialog {
     }
 
     footer: DialogButtonBox {
+        padding: 16
+        topPadding: 0
+
         DialogButton {
             id: cancelButton
 

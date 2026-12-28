@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 
 // A button that also reacts to the return key, which Qt leaves to the default button of a dialog
 Button {

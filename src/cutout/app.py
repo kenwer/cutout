@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
+from PySide6.QtQuickControls2 import QQuickStyle
 
 from cutout.core.cutout_engine import CutoutEngine
 from cutout.core.model_file import MODEL, data_dir
@@ -34,6 +35,7 @@ def main() -> int:
             processor = Processor.CPU if options.cpu else Processor.COREML_GPU
         return measure.run(options.measure, processor)
     app = QGuiApplication(sys.argv)
+    QQuickStyle.setStyle(control_style(sys.platform))
     session = SessionViewModel(load_model, ModelInstaller(MODEL, data_dir(), space_to_load))
     engine = load_window(session)
     if not engine.rootObjects():
@@ -49,6 +51,11 @@ def main() -> int:
     # The window uses the session until it is gone.
     del engine
     return exit_code
+
+
+def control_style(platform: str) -> str:
+    """Return the style of the controls that looks native on a platform."""
+    return {"darwin": "macOS", "win32": "FluentWinUI3"}.get(platform, "Fusion")
 
 
 def load_window(session: SessionViewModel) -> QQmlApplicationEngine:

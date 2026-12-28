@@ -1,12 +1,12 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Cutout
 
 // Says what was exported, and why some photos were not
-Dialog {
+AppDialog {
     id: root
 
     required property ExportViewModel exporter
@@ -14,9 +14,7 @@ Dialog {
     readonly property var failures: exporter.summaryFailures
     property bool folderProblem: false
 
-    anchors.centerIn: parent
     height: Math.min(implicitHeight, maximumHeight)
-    modal: true
     title: exporter.summaryCanceled ? qsTr("Export canceled") : qsTr("Export finished")
     onOpened: {
         folderProblem = false;
@@ -118,6 +116,9 @@ Dialog {
     }
 
     footer: DialogButtonBox {
+        padding: 16
+        topPadding: 0
+
         DialogButton {
             text: qsTr("Open folder")
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole

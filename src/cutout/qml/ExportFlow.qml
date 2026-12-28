@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Cutout
 
 // The action that starts an export, and the dialogs that follow

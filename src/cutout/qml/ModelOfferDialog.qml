@@ -1,20 +1,17 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Layouts
 import Cutout
 
 // Offers to get the cutout model, also again after a problem
-Dialog {
+AppDialog {
     id: root
 
     required property ModelViewModel model
     required property string source
 
-    signal downloadChosen
     signal fileChosen
 
-    anchors.centerIn: parent
-    modal: true
     title: qsTr("Get the cutout model")
     onOpened: downloadButton.takeFocus()
 
@@ -51,6 +48,9 @@ Dialog {
     }
 
     footer: DialogButtonBox {
+        padding: 16
+        topPadding: 0
+
         DialogButton {
             text: qsTr("Not now")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
@@ -69,11 +69,7 @@ Dialog {
             id: downloadButton
 
             text: root.model.problem ? qsTr("Download again") : qsTr("Download")
-            DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
-            onClicked: {
-                root.close();
-                root.downloadChosen();
-            }
+            DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
         }
     }
 }

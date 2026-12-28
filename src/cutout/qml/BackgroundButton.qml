@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import Cutout
 
 // Chooses one of the backgrounds. The mark of a radio button shows the choice without color.

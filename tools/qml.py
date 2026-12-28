@@ -109,10 +109,15 @@ def fix_format() -> int:
 
 
 def screenshot() -> int:
-    """Render the main window without a display, in the states that the user can see."""
+    """Render the main window without a display, in the states that the user can see.
+
+    The controls have the Fusion style, because the macOS style needs a real window. To see what
+    users of macOS see, set QT_QPA_PLATFORM=cocoa. Windows then open on the screen.
+    """
     # Qt reads these when it is first loaded, hence the imports below them.
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    os.environ.setdefault("QT_QUICK_BACKEND", "software")
+    if os.environ["QT_QPA_PLATFORM"] == "offscreen":
+        os.environ.setdefault("QT_QUICK_BACKEND", "software")
     sys.path.insert(0, str(ROOT / "tests"))
 
     from fake_engine import PausedEngine
@@ -122,15 +127,18 @@ def screenshot() -> int:
     from PySide6.QtGui import QColor, QGuiApplication, QImage
     from PySide6.QtQml import QQmlApplicationEngine
     from PySide6.QtQuick import QQuickWindow
+    from PySide6.QtQuickControls2 import QQuickStyle
     from PySide6.QtTest import QTest
 
-    from cutout.app import load_window
+    from cutout.app import control_style, load_window
     from cutout.core.cutout_engine import CutoutEngine
     from cutout.core.model_file import MODEL, ModelMissingError, ModelVersion
     from cutout.core.model_installer import ModelInstaller
     from cutout.viewmodels import PhotoListModel, SessionViewModel
 
     app = QGuiApplication([])
+    offscreen = app.platformName() == "offscreen"
+    QQuickStyle.setStyle("Fusion" if offscreen else control_style(sys.platform))
     target_dir = BUILD_DIR / "screenshots"
     target_dir.mkdir(parents=True, exist_ok=True)
     for old in target_dir.glob("*.png"):

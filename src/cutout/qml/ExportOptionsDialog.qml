@@ -1,11 +1,11 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import Cutout
 
 // Asks for the folder and the size of the PNGs
-Dialog {
+AppDialog {
     id: root
 
     required property ExportViewModel exporter
@@ -16,8 +16,6 @@ Dialog {
         button.takeFocus();
     }
 
-    anchors.centerIn: parent
-    modal: true
     title: qsTr("Export all cutouts as PNG")
     onOpened: takeFocus()
     onAccepted: exporter.start(cropButton.checked)
@@ -75,6 +73,9 @@ Dialog {
     }
 
     footer: DialogButtonBox {
+        padding: 16
+        topPadding: 0
+
         DialogButton {
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole

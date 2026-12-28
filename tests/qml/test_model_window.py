@@ -214,6 +214,8 @@ def test_canceling_a_download(setup: Setup) -> None:
     setup.wait_for_cutout()
 
 
+# Only tests see the file dialog of Qt, which changes controls that the macOS style does not allow.
+@pytest.mark.qt_log_ignore("quickimpl/qml/SideBar.qml.*does not support customization", extend=True)
 @pytest.mark.parametrize("content", [CONTENT, b"another file"])
 def test_choosing_a_file(setup: Setup, tmp_path: Path, content: bytes) -> None:
     file = tmp_path / "from a colleague.onnx"
@@ -262,7 +264,7 @@ def test_about_names_the_model_and_its_license(setup: Setup) -> None:
     click_button(setup.window, "About")
     setup.wait("Close")
 
-    (area,) = (item for item in visible_items(setup.window) if item.inherits("QQuickTextArea"))
+    (area,) = (item for item in visible_items(setup.window) if item.inherits("QQuickTextEdit"))
     text = area.property("text")
     for expected in (
         "BiRefNet-V2-DIS5K",

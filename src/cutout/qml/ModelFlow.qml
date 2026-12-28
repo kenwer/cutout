@@ -46,7 +46,7 @@ Item {
         width: root.dialogWidth
         model: root.model
         source: root.source
-        onDownloadChosen: root.askForLicense(false)
+        onAccepted: root.askForLicense(false)
         onFileChosen: root.askForLicense(true)
     }
 
