@@ -36,6 +36,7 @@ class FakeShell(Shell):
         super().__init__(root, dry_run)
         self.changes: list[str] = []
         self.releases: dict[str, str] = {}
+        self.assets: list[str] = []
         # What to answer with no
         self.no = ""
         self.jobs = [job(WINDOWS), job(MAC)]
@@ -45,6 +46,8 @@ class FakeShell(Shell):
 
     def read(self, *command: str) -> str:
         match command:
+            case ("gh", "release", "view", *_):
+                return json.dumps({"assets": [{"name": name} for name in self.assets]})
             case ("gh", "auth", *_):
                 return ""
             case ("gh", "release", "list", *_):
@@ -295,3 +298,62 @@ def test_workflow_that_cannot_start(shell: FakeShell) -> None:
     shell.workflows = ("Build",)
     with pytest.raises(Stop, match=r"not started this for the commit: Test"):
         release.wait_for_checks(shell, "commit")
+
+
+@pytest.fixture
+def tagged(shell: FakeShell, monkeypatch: pytest.MonkeyPatch) -> FakeShell:
+    """Return a shell with a tag that only "GitHub" has, and newer commits on main."""
+    monkeypatch.setattr(release, "can_build_dmg", lambda: True)
+    git(shell.root, "tag", "-a", "v0.1.0", "-m", "A tag with its own message")
+    git(shell.root, "push", "origin", "v0.1.0")
+    git(shell.root, "tag", "-d", "v0.1.0")
+    commit(shell.root, "Other work")
+    return shell
+
+
+def test_dmg_is_built_from_the_tag(tagged: FakeShell) -> None:
+    built: list[str] = []
+
+    def look(command: str) -> None:
+        if command == "uv run poe build":
+            folder = git(tagged.root, "worktree", "list", "--porcelain").split("worktree ")[-1]
+            built.append(git(Path(folder.splitlines()[0]), "log", "-1", "--format=%s"))
+
+    tagged.during = look
+    release.add_dmg(tagged, "0.1.0")
+    assert built == ["First"]
+    assert tagged.changes[-4:] == [
+        "uv run poe",
+        "uv run --script",
+        "gh release upload",
+        "git worktree remove",
+    ]
+    assert len(git(tagged.root, "worktree", "list").splitlines()) == 1
+
+
+@pytest.mark.parametrize("failing", ["uv run poe build", "uv run --script"])
+def test_dmg_is_not_uploaded_after_a_failure(tagged: FakeShell, failing: str) -> None:
+    def fail(command: str) -> None:
+        if command.startswith(failing):
+            raise Stop("failed")
+
+    tagged.during = fail
+    with pytest.raises(Stop, match="failed"):
+        release.add_dmg(tagged, "0.1.0")
+    assert "gh release upload" not in tagged.changes
+    assert len(git(tagged.root, "worktree", "list").splitlines()) == 1
+
+
+def test_dmg_is_never_replaced(tagged: FakeShell) -> None:
+    def upload(command: str) -> None:
+        if command.startswith("uv run --script"):
+            tagged.assets = [release.DMG]
+
+    # GitHub adds it while this Mac still builds it.
+    tagged.during = upload
+    release.add_dmg(tagged, "0.1.0")
+    assert "gh release upload" not in tagged.changes
+
+    tagged.changes.clear()
+    release.add_dmg(tagged, "0.1.0")
+    assert not tagged.changes

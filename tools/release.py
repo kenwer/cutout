@@ -448,13 +448,16 @@ def assets(shell: Shell, tag: str) -> list[str]:
     ]
 
 
+def can_build_dmg() -> bool:
+    return sys.platform == "darwin" and platform.machine() == "arm64"
+
+
 def add_dmg(shell: Shell, version: str) -> None:
     """Build the DMG of a release on this Mac, check it and add it to the release."""
     numbers(version)
     tag = f"v{version}"
     step(f"Build the DMG of {tag} on this Mac")
-    is_mac = sys.platform == "darwin" and platform.machine() == "arm64"
-    shell.require(is_mac, "this needs a Mac with Apple silicon")
+    shell.require(can_build_dmg(), "this needs a Mac with Apple silicon")
     if not shell.dry_run and DMG in assets(shell, tag):
         print(f"The release already has {DMG}")
         return
