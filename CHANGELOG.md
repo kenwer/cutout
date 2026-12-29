@@ -53,4 +53,7 @@
 - The arrow keys work in dialogs on macOS and in the open menus on Windows and Linux, and change the size in the export options
 - Photos appear in the list at once after dropping many files on macOS, instead of after some seconds
 - The icons of dropped files no longer fly back to Finder, as if the drop had been refused
+- Photos and export folders with a path of more than 260 characters work on Windows, also when they are dropped, and keep their real names
+- A file name that is too long for Windows gives this as the reason, instead of "Invalid argument"
+- [Dev] The check of the packaged app on Windows sets the path in the file dialog at once, because typing it could lose keys
 - A failed photo is read again when it is opened again, also if its file was replaced while it was on the screen
