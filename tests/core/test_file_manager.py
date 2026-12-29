@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from cutout.core import file_manager
 from cutout.core.file_manager import Revealed, reveal
 
 
@@ -10,11 +11,11 @@ class Commands:
     """Stands in for subprocess.run, so that no file manager opens."""
 
     def __init__(self) -> None:
-        self.started: list[list[str] | str] = []
+        self.started: list[list[str]] = []
         self.exit_code = 0
         self.error: Exception | None = None
 
-    def run(self, command: list[str] | str, **_: object) -> subprocess.CompletedProcess[bytes]:
+    def run(self, command: list[str], **_: object) -> subprocess.CompletedProcess[bytes]:
         self.started.append(command)
         if self.error:
             raise self.error
@@ -40,15 +41,22 @@ def test_finder_selects_the_file(commands: Commands, photo: Path) -> None:
     assert commands.started == [["/usr/bin/open", "-R", str(photo)]]
 
 
-def test_explorer_gets_the_path_in_quotes_and_always_reports_a_failure(
-    commands: Commands, photo: Path
+@pytest.mark.parametrize(
+    ("works", "result"), [(True, Revealed.SELECTED), (False, Revealed.NOT_SELECTED)]
+)
+def test_explorer_selects_the_file(
+    commands: Commands, photo: Path, monkeypatch: pytest.MonkeyPatch, works: bool, result: Revealed
 ) -> None:
-    commands.exit_code = 1
+    selected: list[Path] = []
 
-    assert reveal(photo, "win32") is Revealed.SELECTED
-    (command,) = commands.started
-    assert isinstance(command, str)
-    assert command.endswith(f'explorer.exe" /select,"{photo}"')
+    def select(path: Path) -> bool:
+        selected.append(path)
+        return works
+
+    monkeypatch.setattr(file_manager, "select_file", select)
+    assert reveal(photo, "win32") is result
+    assert selected == [photo]
+    assert not commands.started
 
 
 def test_linux_gets_an_address_without_commas(commands: Commands, photo: Path) -> None:

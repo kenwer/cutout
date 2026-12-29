@@ -4,6 +4,7 @@ On Windows, one of them has a really long path. On every system, the other one i
 through long_path: the tests replace this function, so an access that leaves it out finds nothing.
 """
 
+import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
@@ -14,18 +15,19 @@ from fake_engine import FakeEngine
 from main_window import exporter_of
 from model_server import no_installer
 from PIL import Image
-from PySide6.QtCore import QObject, QUrl
+from PySide6.QtCore import QByteArray, QObject, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from pytestqt.qtbot import QtBot
 
-from cutout.core import export
+from cutout.core import export, file_manager
 from cutout.core.export import ExportTarget, OpenPhotos, write_export
 from cutout.core.file_manager import Revealed, reveal
 from cutout.core.image_files import CutoutError
-from cutout.core.long_paths import long_path
-from cutout.viewmodels import SessionViewModel
+from cutout.core.long_paths import long_path, real_path
+from cutout.viewmodels import SessionViewModel, session_view_model
 
 if sys.platform == "win32":
+    import ctypes
     import winreg
 
     def long_paths_enabled() -> bool:
@@ -172,31 +174,73 @@ def test_a_failed_export_leaves_no_file(folder: Folder, monkeypatch: pytest.Monk
     assert folder.names() == []
 
 
-def test_the_file_manager_gets_a_file_that_exists(
+def test_the_file_manager_gets_the_path_without_the_prefix(
     folder: Folder, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("subprocess.run", lambda *_, **__: None)
-    assert reveal(folder.path / "a.png") is Revealed.MISSING
+    selected: list[Path] = []
+    monkeypatch.setattr(file_manager, "select_file", selected.append)
+    path = folder.save("a.png")
+    assert reveal(path, "win32") is Revealed.NOT_SELECTED
+    assert selected == [path]
+    assert reveal(folder.path / "missing.png", "win32") is Revealed.MISSING
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="Only Windows has short names")
-def test_short_names_and_the_prefix_are_not_shown(
-    session: SessionViewModel, folder: Folder, wait_for: Callable[..., None]
+def test_a_link_keeps_its_name(session: SessionViewModel, tmp_path: Path) -> None:
+    folder = Folder(tmp_path, tmp_path)
+    folder.save("photo~1.png")
+    (tmp_path / "link~1.png").symlink_to(tmp_path / "photo~1.png")
+    (tmp_path / "folder~1").symlink_to(tmp_path, target_is_directory=True)
+    path = tmp_path / "folder~1" / "link~1.png"
+    session.open([QUrl.fromLocalFile(path)])
+    assert session.property("currentName") == path.name
+    assert session.property("photoFolder") == QUrl.fromLocalFile(path.parent)
+
+
+def test_a_drop_without_addresses(
+    session: SessionViewModel, folder: Folder, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    if folder.path.name == "missing":
-        pytest.skip("Needs a real folder")
-    import ctypes
+    paths = [folder.save("a.png"), None, folder.save("b.png")]
+    monkeypatch.setattr(session_view_model, "dropped_paths", lambda data: paths if data else [])
+    session.openDrop([], QByteArray(b"data"))
+    assert (session.property("addedCount"), session.property("refusedCount")) == (2, 1)
+    assert session.property("photoFolder") == QUrl.fromLocalFile(folder.path)
+    session.openDrop([], QByteArray())
+    assert (session.property("addedCount"), session.property("refusedCount")) == (0, 0)
 
-    path = folder.save("Holocentrus adscensionis.png")
-    buffer = ctypes.create_unicode_buffer(32768)
-    assert ctypes.WinDLL("kernel32").GetShortPathNameW(str(long_path(path)), buffer, len(buffer))
-    short = buffer.value.removeprefix("\\\\?\\")
-    if "~" not in Path(short).name:
-        pytest.skip("This drive has no short names")
 
-    for form in (short, buffer.value, str(long_path(path)), str(path)):
-        session.open([QUrl.fromLocalFile(form)])
-        wait_for(session, count=1, readyCount=1, currentName=path.name)
-        assert session.property("photoFolder") == QUrl.fromLocalFile(path.parent)
-    session.copyCurrentName()
-    assert QGuiApplication.clipboard().text() == path.name
+if sys.platform == "win32":
+
+    def short_path(path: Path) -> str:
+        """Return a path with the prefix and with short names, if the drive has them."""
+        buffer = ctypes.create_unicode_buffer(32768)
+        get = ctypes.WinDLL("kernel32").GetShortPathNameW
+        assert get(str(long_path(path)), buffer, len(buffer))
+        return buffer.value
+
+    @pytest.mark.parametrize("folder", ["long"], indirect=True)
+    def test_short_names_and_the_prefix_are_not_shown(
+        session: SessionViewModel, folder: Folder, wait_for: Callable[..., None]
+    ) -> None:
+        path = folder.save("Holocentrus adscensionis.png")
+        short = short_path(path)
+        if "~" not in Path(short).name:
+            pytest.skip("This drive has no short names")
+        for form in (short.removeprefix("\\\\?\\"), short, str(long_path(path)), str(path)):
+            session.open([QUrl.fromLocalFile(form)])
+            wait_for(session, count=1, readyCount=1, currentName=path.name)
+            assert session.property("photoFolder") == QUrl.fromLocalFile(path.parent)
+        session.copyCurrentName()
+        assert QGuiApplication.clipboard().text() == path.name
+
+    def test_a_drive_made_with_subst_keeps_its_letter(tmp_path: Path) -> None:
+        folder = tmp_path / "a folder with a long name"
+        folder.mkdir()
+        (folder / "a photo with a long name.png").touch()
+        name = Path(short_path(folder / "a photo with a long name.png")).name
+        if "~" not in name:
+            pytest.skip("This drive has no short names")
+        subprocess.run(["subst", "Q:", str(folder)], check=True)
+        try:
+            assert real_path(Path("Q:\\") / name) == Path("Q:\\a photo with a long name.png")
+        finally:
+            subprocess.run(["subst", "Q:", "/D"], check=True)

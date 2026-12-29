@@ -5,7 +5,7 @@ from enum import IntEnum
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import Property, QObject, QSizeF, QUrl, Signal, Slot
+from PySide6.QtCore import Property, QByteArray, QObject, QSizeF, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 from PySide6.QtQml import QmlElement
 
@@ -16,6 +16,7 @@ from cutout.core.long_paths import long_path
 from cutout.core.main_view import main_message
 from cutout.core.model_installer import ModelInstaller
 from cutout.core.session import Job, JobResult, Photo, PhotoState, Session
+from cutout.core.windows_shell import dropped_paths
 from cutout.viewmodels.current_image import CurrentImage
 from cutout.viewmodels.export_view_model import ExportViewModel
 from cutout.viewmodels.model_view_model import ModelViewModel
@@ -105,7 +106,22 @@ class SessionViewModel(QObject):
     @Slot("QList<QUrl>")
     def open(self, urls: list[QUrl]) -> None:
         """Add photos and the photos in folders to the list."""
-        paths = [chosen_path(url) for url in urls if url.isLocalFile()]
+        self._open([chosen_path(url) if url.isLocalFile() else None for url in urls])
+
+    @Slot("QList<QUrl>", QByteArray)
+    def openDrop(self, urls: list[QUrl], id_lists: QByteArray) -> None:
+        """Open what was dropped on the window. The second value is for the Explorer.
+
+        If the path of one file is too long, the Explorer gives no addresses, but only its own data.
+        """
+        if urls:
+            self.open(urls)
+        else:
+            self._open(dropped_paths(bytes(id_lists.data())))
+
+    def _open(self, dropped: list[Path | None]) -> None:
+        """Open files and folders, and count those that are None as refused."""
+        paths = [path for path in dropped if path]
         photos: list[Path] = []
         self._empty_folders = 0
         for path in paths:
@@ -119,7 +135,7 @@ class SessionViewModel(QObject):
             self._photo_folder = photos[-1].parent
         count = self._get_count()
         self._photos.add(photos)
-        self._refused = len(urls) - len(paths)
+        self._refused = len(dropped) - len(paths)
         self._added = self._get_count() - count
         self._known = len(photos) - self._added
         self._reveal_problem = ""

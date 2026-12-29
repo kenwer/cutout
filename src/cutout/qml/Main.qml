@@ -457,7 +457,8 @@ ApplicationWindow {
         onDropped: drop => {
             // Otherwise the other app shows the drop as refused.
             drop.accept(Qt.CopyAction);
-            root.session.open(drop.urls);
+            const idLists = 'application/x-qt-windows-mime;value="Shell IDList Array"';
+            root.session.openDrop(drop.urls, drop.getDataAsArrayBuffer(idLists));
         }
 
         Rectangle {
