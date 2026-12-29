@@ -45,6 +45,11 @@ jobs:
       - name: Setup environment
         uses: ./.github/actions/setup-env
 
+      # As on most computers. Otherwise the tests of long paths would also pass without the code for them.
+      - name: Switch off long paths
+        if: runner.os == 'Windows'
+        run: Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem LongPathsEnabled 0
+
       - name: Lint
         run: uv run poe lint
 

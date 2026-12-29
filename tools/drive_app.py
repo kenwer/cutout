@@ -5,7 +5,8 @@
 """Use the packaged app like a person on Windows or Linux, and take pictures of it.
 
 Sends real key events, so the window has to stay in front. It is meant for the computers of GitHub,
-not for your own. The app has no option or code for this: only what is on the screen is checked.
+not for your own: on Windows it also switches off long paths and short names in the system. The app
+has no option or code for this: only what is on the screen is checked.
 """
 
 import argparse
@@ -40,6 +41,11 @@ MENUS = {
     ],
     "h": ["Get the model", "Check for updates", "Check for updates at start", "About"],
 }
+# Photos in a folder that Windows cannot access without a special form of its path
+LONG_FOLDERS = [f"{number} {'long name ' * 9}{number}" for number in range(3)]
+LONG_PHOTOS = {"ant.png": (0xDC, 0xC4, 0xD0), "bee.png": (0xD0, 0xDC, 0xC4)}
+LONG_PHOTOS |= {"cicada.png": (0xC4, 0xDC, 0xD8), "fly.png": (0xD4, 0xC4, 0xDC)}
+CHANGED = (0xE4, 0xD8, 0xB0)
 TIMEOUT = 60
 
 if sys.platform == "win32":
@@ -49,6 +55,9 @@ if sys.platform == "win32":
 
     USER32 = ctypes.WinDLL("user32", use_last_error=True)
     USER32.SetProcessDpiAwarenessContext.argtypes = [ctypes.c_void_p]
+    USER32.SendMessageW.argtypes = [
+        *(wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+    ]
     # Otherwise Windows scales the positions. The value means "per monitor, version 2".
     USER32.SetProcessDpiAwarenessContext(-4)
 
@@ -57,6 +66,8 @@ if sys.platform == "win32":
     # Windows wants to know it for these keys.
     EXTENDED = {"Down", "win"}
     KEY_UP, KEY_EXTENDED = 2, 1
+    MOUSE_MOVE, MOUSE_DOWN, MOUSE_UP = 1, 2, 4
+    WM_SETTEXT, WM_GETTEXT, WM_CLOSE = 0x0C, 0x0D, 0x10
 
     def prepare(scheme: str) -> dict[str, str]:
         """Choose light or dark, and return the environment for the app."""
@@ -128,9 +139,110 @@ if sys.platform == "win32":
         command = ["powershell", "-NoProfile", "-Command", "Get-Clipboard"]
         return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
 
-    def enter_path(path: Path) -> None:
-        """Type a path in the file dialog, where the field for it has the focus."""
-        write(str(path))
+    class ThreadInfo(ctypes.Structure):
+        """GUITHREADINFO, which ctypes does not have."""
+
+        _fields_ = (
+            ("size", wintypes.DWORD),
+            ("flags", wintypes.DWORD),
+            ("active", wintypes.HWND),
+            ("focus", wintypes.HWND),
+            ("others", wintypes.HWND * 4),
+            ("caret", wintypes.RECT),
+        )
+
+    def focused_field() -> int:
+        """Return the text field that has the focus in the active window, or 0."""
+        info, name = ThreadInfo(), ctypes.create_unicode_buffer(100)
+        info.size = ctypes.sizeof(info)
+        USER32.GetGUIThreadInfo(0, ctypes.byref(info))
+        USER32.GetClassNameW(info.focus, name, len(name))
+        return info.focus if name.value == "Edit" else 0
+
+    def enter_path(path: Path | str) -> None:
+        """Set the text of the field in the file dialog. Typing can lose keys while it loads."""
+        wait_until(lambda: focused_field() != 0, "the field for the path has the focus")
+        field = focused_field()
+        text = ctypes.create_unicode_buffer(str(path))
+        USER32.SendMessageW(field, WM_SETTEXT, 0, ctypes.addressof(text))
+        entered = ctypes.create_unicode_buffer(len(text) + 100)
+        USER32.SendMessageW(field, WM_GETTEXT, len(entered), ctypes.addressof(entered))
+        if entered.value != text.value:
+            raise SystemExit(f"The field contains {entered.value!r} instead of {text.value!r}")
+
+    def powershell(script: str) -> list[str]:
+        command = ["powershell", "-NoProfile", "-Command", script]
+        result = subprocess.run(command, capture_output=True, text=True, check=True)
+        return result.stdout.splitlines()
+
+    def files_in_explorer(window: int) -> dict[str, tuple[bool, int, int]]:
+        """Return the files that the Explorer shows, whether they are selected, and their corner."""
+        lines = powershell(f"""
+            Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+            $element = [Windows.Automation.AutomationElement]
+            $type = New-Object Windows.Automation.PropertyCondition(
+                $element::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem)
+            $explorer = $element::FromHandle([IntPtr]{window})
+            foreach ($item in $explorer.FindAll('Descendants', $type)) {{
+                $selected = $item.GetCurrentPattern(
+                    [Windows.Automation.SelectionItemPattern]::Pattern).Current.IsSelected
+                $box = $item.Current.BoundingRectangle
+                "$($item.Current.Name)|$([int]$selected)|$([int]$box.X)|$([int]$box.Y)"
+            }}""")
+        rows = [line.split("|") for line in lines if line.count("|") == 3]
+        # Windows can hide the ending.
+        return {Path(name).stem: (chosen == "1", int(x), int(y)) for name, chosen, x, y in rows}
+
+    def drag(start: tuple[int, int], end: tuple[int, int]) -> None:
+        """Move something with the mouse."""
+        USER32.SetCursorPos(*start)
+        USER32.mouse_event(MOUSE_DOWN, 0, 0, 0, 0)
+        for step in range(31):
+            x, y = (a + (b - a) * step // 30 for a, b in zip(start, end, strict=True))
+            USER32.SetCursorPos(x, y)
+            USER32.mouse_event(MOUSE_MOVE, 1, 0, 0, 0)
+            time.sleep(0.05)
+        USER32.mouse_event(MOUSE_UP, 0, 0, 0, 0)
+
+    def with_prefix(path: Path) -> Path:
+        """Return the form of a path that Windows always accepts."""
+        return Path(f"\\\\?\\{path}")
+
+    def switch_off_long_paths() -> None:
+        """Make Windows refuse long paths, as it does by default. GitHub has switched them on."""
+        path = r"SYSTEM\CurrentControlSet\Control\FileSystem"
+        with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, path) as key:
+            winreg.SetValueEx(key, "LongPathsEnabled", 0, winreg.REG_DWORD, 0)
+
+    def set_short_names(folder: Path, on: bool) -> None:
+        """Choose whether new files get a short name. By default only the drive of Windows does."""
+        subprocess.run(["fsutil", "8dot3name", "set", folder.drive, str(int(not on))], check=True)
+
+    def short_path(path: Path) -> Path:
+        """Return a path with the short names that Windows gives to programs."""
+        short = ctypes.create_unicode_buffer(1000)
+        ctypes.windll.kernel32.GetShortPathNameW(str(with_prefix(path)), short, len(short))
+        expect("~" in Path(short.value).name, f"a short name for {path.name}")
+        return Path(short.value.removeprefix("\\\\?\\"))
+
+    def draw_long_photos(photos: Path) -> tuple[Path, Path]:
+        """Make two folders with long paths. Only the files of the first have short names."""
+        folders = []
+        for name in ("short", "long"):
+            set_short_names(photos, name == "short")
+            folder = photos.joinpath(name, *LONG_FOLDERS)
+            with_prefix(folder).mkdir(parents=True)
+            for photo, background in LONG_PHOTOS.items():
+                Image.new("RGB", (900, 600), background).save(with_prefix(folder / photo))
+            folders.append(folder)
+        name = "a photo with a long name.png"
+        Image.new("RGB", (900, 600), CHANGED).save(with_prefix(folders[0] / name))
+        # In a new process, because Windows reads the setting only once in each.
+        code = "import sys; open(sys.argv[1])"
+        test = [sys.executable, "-c", code, folders[1] / "ant.png"]
+        result = subprocess.run(test, capture_output=True, text=True)
+        expect("FileNotFoundError" in result.stderr, "Windows refuses long paths")
+        return folders[0] / name, folders[1]
 
 else:
 
@@ -178,7 +290,7 @@ else:
     def copied_text() -> str:
         return run("xclip", "-selection", "clipboard", "-out")
 
-    def enter_path(path: Path) -> None:
+    def enter_path(path: Path | str) -> None:
         """Type a path in the file dialog, after opening the field for it."""
         press("ctrl+l")
         write(str(path))
@@ -299,12 +411,16 @@ class Session:
         if command in ("Zoom in", "Zoom out", "Fit", "100%"):
             self.fitted = command in ("Zoom out", "Fit")
 
-    def open(self, command: str, path: Path) -> None:
-        """Open photos with one of the two file dialogs."""
+    def open(self, command: str, path: Path, *steps: str) -> None:
+        """Open photos with one of the two file dialogs. The steps go on from the path."""
         self.choose(command)
         wait_until(lambda: active_window() != self.window, "the file dialog opens")
         time.sleep(1)
         enter_path(path)
+        for step in steps:
+            press("Return")
+            time.sleep(2)
+            enter_path(step)
         self.save(command)
         for _ in range(3):
             # The first time can also only close the suggestions.
@@ -398,6 +514,67 @@ class Session:
         if code != 0:
             raise SystemExit(f"The app ended with code {code}")
 
+    if sys.platform == "win32":
+
+        def expect_name(self, name: str) -> None:
+            """Check the name of the current photo."""
+            subprocess.run(["powershell", "-NoProfile", "-Command", "Set-Clipboard x"], check=True)
+            self.choose("Copy filename")
+            wait_until(lambda: copied_text() != "x", "the filename is copied")
+            expect(copied_text() == name, f"the name {name}, not {copied_text()}")
+
+        def use_long_paths(self, photo: Path, folder: Path) -> None:
+            """Open photos whose path Windows only accepts in a special form."""
+            ant, bee, cicada, _ = LONG_PHOTOS.values()
+            # The dialog itself does not take a path of this length, but a short one or its parts.
+            self.open("Add photos", short_path(photo))
+            expect(self.shows(CHANGED), "the photo with a short name")
+            self.expect_name(photo.name)
+            self.choose("Clear list")
+            self.settle()
+            press("Tab")
+            press("Return")
+
+            start, *steps = folder.parents[len(LONG_FOLDERS) - 1], *LONG_FOLDERS
+            self.open("Add photos", start, *steps, "ant.png")
+            expect(self.shows(ant), "the ant")
+            self.expect_name("ant.png")
+
+            self.choose("Show in file manager")
+            wait_until(lambda: active_window() != self.window, "the Explorer opens")
+            explorer = active_window()
+            wait_until(
+                lambda: files_in_explorer(explorer).get("ant", (False,))[0], "the ant is selected"
+            )
+            place(self.window, 640, 430)
+            _, height = ImageGrab.grab().size
+            USER32.MoveWindow(explorer, 0, 430, 900, height - 480, True)
+            USER32.SetForegroundWindow(explorer)
+            time.sleep(3)
+            self.save("Explorer")
+            _, x, y = files_in_explorer(explorer)["bee"]
+            left, top, right, bottom = content(self.window)
+            drag((x + 30, y + 10), ((left + right) // 2, (top + bottom) // 2))
+            time.sleep(2)
+            USER32.PostMessageW(explorer, WM_CLOSE, 0, 0)
+            place(self.window, 960, 680)
+            self.choose("Next photo")
+            expect(self.shows(bee), "the dropped bee")
+            self.expect_name("bee.png")
+
+            self.open("Add folder", start, *steps)
+            self.save("long folder")
+            self.choose("Next photo")
+            expect(self.shows(cicada), "the cicada of the folder")
+            self.choose("Next photo")
+            # The app keeps only the neighbors of the current photo in memory.
+            Image.new("RGB", (900, 600), CHANGED).save(with_prefix(folder / "ant.png"))
+            for _ in range(3):
+                self.choose("Previous photo")
+            expect(self.shows(CHANGED), "the changed ant")
+            self.choose("Quit")
+            expect(self.process.wait(TIMEOUT) == 0, "the app ends")
+
     def check_photo_height(self) -> None:
         left, top, right, bottom = content(self.window)
         height = self.photo_height()
@@ -414,18 +591,30 @@ def main() -> None:
     parser.add_argument("target", type=Path, help="folder for the pictures")
     options = parser.parse_args()
     options.target.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory() as folder:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         photos = Path(folder).resolve()
         draw_photos(photos)
         for scheme in PHOTO_AREA:
-            session = Session(options.program.resolve(), scheme, options.target)
-            try:
-                session.use(photos)
-            except BaseException:
-                ImageGrab.grab().save(options.target / f"{scheme}-stopped.png")
-                raise
-            finally:
-                session.process.kill()
+            run_app(options.program, scheme, options.target, lambda app: app.use(photos))
+        if sys.platform == "win32":
+            switch_off_long_paths()
+            photo, long_folder = draw_long_photos(photos)
+            target = options.target / "long-paths"
+            target.mkdir(exist_ok=True)
+            run_app(
+                options.program, "light", target, lambda app: app.use_long_paths(photo, long_folder)
+            )
+
+
+def run_app(program: Path, scheme: str, target: Path, use: Callable[[Session], None]) -> None:
+    session = Session(program.resolve(), scheme, target)
+    try:
+        use(session)
+    except BaseException:
+        ImageGrab.grab().save(target / f"{scheme}-stopped.png")
+        raise
+    finally:
+        session.process.kill()
 
 
 if __name__ == "__main__":
