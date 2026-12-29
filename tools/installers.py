@@ -16,17 +16,13 @@ from pathlib import Path
 
 from pictures import ICON, save_dmg_background, save_icon
 
+from cutout.core.app_info import INSTALLER_NAMES
+
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGING_DIR = ROOT / "packaging"
 APP_NAME = "Cutout"
 # Never change it: macOS remembers permissions for it.
 APP_ID = "de.ken.cutout"
-FILE_NAMES = {
-    ("darwin", "arm64"): "Cutout-macos-arm64.dmg",
-    ("win32", "amd64"): "Cutout-windows-x86_64-setup.exe",
-    ("linux", "x86_64"): "Cutout-linux-x86_64.AppImage",
-    ("linux", "aarch64"): "Cutout-linux-aarch64.AppImage",
-}
 DMG_ATTEMPTS = 5
 
 APPIMAGE_URL = "https://github.com/AppImage"
@@ -56,9 +52,9 @@ StartupWMClass={APP_ID}
 def installer_name() -> str:
     """Return the file name of the installer for this computer."""
     system = sys.platform, platform.machine().lower()
-    if system not in FILE_NAMES:
+    if system not in INSTALLER_NAMES:
         raise SystemExit(f"There is no installer for {' '.join(system)}")
-    return FILE_NAMES[system]
+    return INSTALLER_NAMES[system]
 
 
 def make_installer(app: Path, version: str, target: Path) -> None:

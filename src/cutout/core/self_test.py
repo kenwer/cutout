@@ -18,9 +18,9 @@ import numpy as np
 from numpy.typing import NDArray
 
 from cutout.core.image_files import color_profile, cutout_png, dpi, read_image
-from cutout.core.model_download import tls_context
 from cutout.core.model_licenses import license_text
 from cutout.core.onnx_session import Processor, default_processor, load_session
+from cutout.core.web_request import tls_context
 
 DATA_DIR = Path(__file__).parent / "self_test_data"
 SIZE = 32

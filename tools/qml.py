@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from PySide6.QtCore import QObject
+    from PySide6.QtQuick import QQuickWindow
 
     from cutout.viewmodels import PhotoListModel
 
@@ -151,7 +152,7 @@ def screenshot() -> int:
         load: Callable[[], CutoutEngine], installer: ModelInstaller | None = None
     ) -> tuple[SessionViewModel, QQuickWindow]:
         session = SessionViewModel(load, installer or no_installer())
-        engine = load_window(session)
+        engine = load_window(session, updates or no_updates())
         opened.append((session, engine))
         window = engine.rootObjects()[0]
         assert isinstance(window, QQuickWindow)
@@ -317,17 +318,13 @@ def row_state(photos: PhotoListModel, row: int) -> object:
     return photos.data(photos.index(row), role)
 
 
-def press_button(window: QObject, text: str) -> None:
+def press_button(window: QQuickWindow, text: str) -> None:
     """Press the visible button with a text."""
+    from main_window import visible_items
     from PySide6.QtCore import QMetaObject
-    from PySide6.QtQuick import QQuickItem
 
-    for item in window.findChildren(QQuickItem):
-        if (
-            item.isVisible()
-            and item.inherits("QQuickAbstractButton")
-            and item.property("text") == text
-        ):
+    for item in visible_items(window):
+        if item.inherits("QQuickAbstractButton") and item.property("text") == text:
             QMetaObject.invokeMethod(item, "click")
             return
     sys.exit(f"There is no button {text}")

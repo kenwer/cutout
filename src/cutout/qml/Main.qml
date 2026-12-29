@@ -10,12 +10,13 @@ ApplicationWindow {
     id: root
 
     required property SessionViewModel session
+    required property UpdateViewModel updates
     // While the key O or the button is held. Every way to lose the focus ends it, because the
     // release may then go to another window or a dialog.
     property bool holdsOriginal: false
     readonly property bool showsOriginal: holdsOriginal || keepOriginalAction.checked
     // The menus of macOS stay usable while a dialog is open, so the actions check this themselves.
-    readonly property bool dialogIsOpen: addPhotosDialog.dialogIsOpen || addFolderDialog.dialogIsOpen || clearDialog.visible || aboutDialog.visible || exportFlow.dialogIsOpen || modelFlow.dialogIsOpen
+    readonly property bool dialogIsOpen: addPhotosDialog.dialogIsOpen || addFolderDialog.dialogIsOpen || clearDialog.visible || aboutDialog.visible || exportFlow.dialogIsOpen || modelFlow.dialogIsOpen || updateFlow.dialogIsOpen
 
     // A menu cannot be held, so its command stays on until it is chosen again or a hold ends.
     function releaseOriginal(): void {
@@ -49,6 +50,8 @@ ApplicationWindow {
         nextFailed: nextFailedAction
         getModel: modelFlow.offerAction
         cancelModel: modelFlow.cancelAction
+        checkForUpdates: updateFlow.checkAction
+        checkAtStart: updateFlow.checkAtStartAction
         about: aboutAction
         backgrounds: backgroundModel
         blocked: root.dialogIsOpen
@@ -408,8 +411,10 @@ ApplicationWindow {
                 Layout.topMargin: hasMacStyle ? 0 : 8
                 Layout.bottomMargin: hasMacStyle ? 0 : 8
                 session: root.session
+                updates: root.updates
                 nextFailed: nextFailedAction
                 cancelExport: exportFlow.cancelAction
+                showUpdate: updateFlow.showAction
                 hasMacStyle: app.controlStyle === "macOS"
                 modelProblem: photoMessage.omitsModelProblem ? root.session.modelProblem : ""
             }
@@ -434,6 +439,14 @@ ApplicationWindow {
         needsModel: root.session.needsModelFile
         source: app.modelPage
         markdown: app.modelLicense
+    }
+
+    UpdateFlow {
+        id: updateFlow
+
+        anchors.fill: parent
+        updates: root.updates
+        blocked: root.dialogIsOpen
     }
 
     DropArea {

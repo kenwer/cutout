@@ -26,6 +26,8 @@ MenuBar {
     required property Action nextFailed
     required property Action getModel
     required property Action cancelModel
+    required property Action checkForUpdates
+    required property Action checkAtStart
     required property Action about
     required property BackgroundModel backgrounds
     // Whether any dialog of the window is open
@@ -188,6 +190,18 @@ MenuBar {
         MenuItem {
             action: root.cancelModel
         }
+
+        MenuSeparator {}
+
+        MenuItem {
+            action: root.checkForUpdates
+        }
+
+        MenuItem {
+            action: root.checkAtStart
+        }
+
+        MenuSeparator {}
 
         // Qt moves it to the app menu of macOS, because its text starts with "About".
         MenuItem {

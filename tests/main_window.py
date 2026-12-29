@@ -8,19 +8,29 @@ from PySide6.QtQml import QQmlProperty, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
+from releases import no_updates
 
 from cutout.app import load_window
-from cutout.viewmodels import ExportViewModel, ModelViewModel, SessionViewModel
+from cutout.viewmodels import (
+    ExportViewModel,
+    ModelViewModel,
+    SessionViewModel,
+    UpdateViewModel,
+)
 
 
-def open_window(session: SessionViewModel) -> tuple[QQuickWindow, Callable[[], None]]:
+def open_window(
+    session: SessionViewModel, updates: UpdateViewModel | None = None
+) -> tuple[QQuickWindow, Callable[[], None]]:
     """Open the main window, and return it with a function that closes it."""
-    engine = load_window(session)
+    updates = updates or no_updates()
+    engine = load_window(session, updates)
     window = engine.rootObjects()[0]
     assert isinstance(window, QQuickWindow)
 
     def close() -> None:
         session.stop()
+        updates.stop()
         window.close()
         engine.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)

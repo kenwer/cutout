@@ -16,6 +16,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtQml import QQmlComponent, QQmlEngine
 from PySide6.QtQuick import QQuickItem
 from pytestqt.qtbot import QtBot
+from releases import no_updates
 
 from cutout.app import QML_DIR
 from cutout.viewmodels import (
@@ -31,6 +32,7 @@ SESSION = SessionViewModel(FakeEngine, no_installer())
 EXPORTER = exporter_of(SESSION)
 MODEL = model_of(SESSION)
 KEY_TARGET = QQuickItem()
+UPDATES = no_updates()
 LICENSE = {"source": "https://127.0.0.1", "markdown": "# License"}
 # Values for files whose root object has required properties, by file name.
 INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
@@ -43,8 +45,8 @@ INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
     "ExportOptionsDialog.qml": {"exporter": EXPORTER},
     "ExportStatus.qml": {"exporter": EXPORTER, "hasMacStyle": False},
     "ExportSummaryDialog.qml": {"exporter": EXPORTER, "maximumHeight": 300},
-    "LicenseText.qml": {"markdown": "# License"},
-    "Main.qml": {"session": SESSION},
+    "LongText.qml": {"text": "# License", "name": "License"},
+    "Main.qml": {"session": SESSION, "updates": UPDATES},
     "MainMenu.qml": {
         "backgrounds": BackgroundModel(),
         "blocked": False,
@@ -72,7 +74,14 @@ INITIAL_PROPERTIES: dict[str, dict[str, Any]] = {
         "blocked": False,
         "keyTarget": KEY_TARGET,
     },
-    "StatusLine.qml": {"session": SESSION, "modelProblem": "", "hasMacStyle": False},
+    "StatusLine.qml": {
+        "session": SESSION,
+        "updates": UPDATES,
+        "modelProblem": "",
+        "hasMacStyle": False,
+    },
+    "UpdateDialog.qml": {"updates": UPDATES, "width": 400, "maximumHeight": 300},
+    "UpdateFlow.qml": {"updates": UPDATES, "blocked": False},
 }
 
 

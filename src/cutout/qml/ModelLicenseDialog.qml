@@ -22,12 +22,13 @@ AppDialog {
             text: qsTr("You can only use the model if you accept both licenses. The DINOv3 License forbids some uses, such as military ones.")
         }
 
-        LicenseText {
+        LongText {
             id: licenseText
 
             Layout.fillWidth: true
             Layout.fillHeight: true
-            markdown: root.markdown
+            name: root.title
+            text: root.markdown
         }
     }
 

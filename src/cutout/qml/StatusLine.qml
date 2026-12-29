@@ -8,8 +8,10 @@ GridLayout {
     id: root
 
     required property SessionViewModel session
+    required property UpdateViewModel updates
     required property Action nextFailed
     required property Action cancelExport
+    required property Action showUpdate
     required property bool hasMacStyle
     // What is wrong with the model, unless it is said elsewhere
     required property string modelProblem
@@ -59,6 +61,8 @@ GridLayout {
             visible: text !== ""
             text: {
                 const parts = [];
+                if (root.updates.savingFailed)
+                    parts.push(qsTr("! The setting could not be saved and is only valid until you close Cutout"));
                 if (root.session.revealProblem)
                     parts.push(qsTr("! %1").arg(root.session.revealProblem));
                 if (root.session.addedCount > 0)
@@ -79,6 +83,12 @@ GridLayout {
             Layout.maximumWidth: Math.ceil(implicitWidth)
             visible: text !== ""
             text: root.modelProblem ? qsTr("! %1").arg(root.modelProblem) : ""
+        }
+
+        // Makes room for the progress, because nobody installs an update then.
+        Button {
+            action: root.showUpdate
+            visible: root.updates.newVersion !== "" && !root.session.exporter.active && !root.session.model.active
         }
     }
 

@@ -1,4 +1,4 @@
-"""A server on this computer with a small file in place of the cutout model."""
+"""A server on this computer with a small file in place of the cutout model, or other content."""
 
 import hashlib
 from collections.abc import Generator
@@ -39,11 +39,13 @@ class ModelServer:
         self.go_on = Event()
         self.go_on.set()
         self.hangs_at_start = False
-        # The headers of each request
+        # The headers of each request, and its first line
         self.requests: list[dict[str, str]] = []
+        self.request_lines: list[str] = []
 
     def answer(self, handler: BaseHTTPRequestHandler) -> None:
         self.requests.append(dict(handler.headers))
+        self.request_lines.append(handler.requestline)
         if self.hangs_at_start:
             self.go_on.wait(30)
         handler.send_response(self.status)

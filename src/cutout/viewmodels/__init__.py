@@ -10,6 +10,7 @@ from cutout.viewmodels.export_view_model import ExportViewModel
 from cutout.viewmodels.model_view_model import ModelViewModel
 from cutout.viewmodels.photo_list_model import PhotoListModel
 from cutout.viewmodels.session_view_model import SessionViewModel
+from cutout.viewmodels.update_view_model import UpdateViewModel
 from cutout.viewmodels.view_transform_model import ViewTransformModel
 
 __all__ = [
@@ -19,5 +20,6 @@ __all__ = [
     "ModelViewModel",
     "PhotoListModel",
     "SessionViewModel",
+    "UpdateViewModel",
     "ViewTransformModel",
 ]

@@ -6,7 +6,6 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
-from io import BytesIO
 from pathlib import Path
 from threading import Thread
 
@@ -14,7 +13,7 @@ import pytest
 from model_server import CONTENT, ModelServer, model_at, run_server
 from os_errors import missing_file_reason
 
-from cutout.core import model_download, model_installer
+from cutout.core import model_download, model_installer, web_request
 from cutout.core.model_file import MODEL, MODEL_NAME, ModelError
 from cutout.core.model_installer import (
     PART_NAME,
@@ -124,7 +123,7 @@ def test_an_installed_model_is_not_downloaded_again(
         ({"cut": True}, "The connection was interrupted"),
         ({"cut": True, "headers": {"Content-Length": ""}}, "The connection was interrupted"),
         ({"status": 404}, "The model is no longer at its address on the server"),
-        ({"status": 403}, "The server refused the download (HTTP 403)"),
+        ({"status": 403}, "The server refused the request (HTTP 403)"),
         ({"status": 503}, "The server is overloaded or has a problem (HTTP 503)"),
         (
             {"status": 302, "headers": {"Location": "ftp://127.0.0.1/model.onnx"}},
@@ -168,7 +167,7 @@ def test_a_silent_server_is_reported(
     monkeypatch: pytest.MonkeyPatch,
     hangs_at_start: bool,
 ) -> None:
-    monkeypatch.setattr(model_download, "_TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr(web_request, "_TIMEOUT_SECONDS", 0.1)
     server.go_on.clear()
     server.hangs_at_start = hangs_at_start
 
@@ -182,13 +181,6 @@ def test_no_server(folder: Path) -> None:
     # Nothing listens on this port.
     job = InstallJob(model_at("http://127.0.0.1:1/"), folder, None, lambda: 0)
     assert str(job.run()) == "The server cannot be reached"
-
-
-def test_no_internet_connection(folder: Path) -> None:
-    # Not a real request, because the guard in conftest refuses every look for a server.
-    error = model_download.URLError(model_download.socket.gaierror(8, "not known"))
-    reason = model_download._reason(error)
-    assert reason == "The server was not found. Is there an internet connection?"
 
 
 def test_an_unknown_certificate_is_refused(tmp_path: Path, folder: Path) -> None:
@@ -214,19 +206,6 @@ def test_an_unknown_certificate_is_refused(tmp_path: Path, folder: Path) -> None
 
         assert isinstance(result, ModelError) and "certificate" in str(result)
         assert not server.requests
-
-
-def test_no_redirect_to_an_address_without_encryption() -> None:
-    request = model_download.Request("https://127.0.0.1/a")
-    with pytest.raises(model_download.URLError, match="without encryption"):
-        model_download._SafeRedirects().redirect_request(
-            request,
-            BytesIO(),
-            302,
-            "Found",
-            model_download.HTTPMessage(),
-            "http://127.0.0.1/b",
-        )
 
 
 @pytest.mark.parametrize("hangs_at_start", [True, False])

@@ -3,17 +3,21 @@
 import argparse
 import os
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuickControls2 import QQuickStyle
 
+from cutout.core.app_info import installer_name
 from cutout.core.cutout_engine import CutoutEngine
 from cutout.core.model_file import MODEL, data_dir
 from cutout.core.model_installer import ModelInstaller, remove_unfinished
 from cutout.core.running_mutex import hold_running_mutex
-from cutout.viewmodels import SessionViewModel
+from cutout.core.update_feed import FEED_URL
+from cutout.core.updater import Updater
+from cutout.viewmodels import SessionViewModel, UpdateViewModel
 from cutout.viewmodels.photo_images import PROVIDER_ID
 
 QML_DIR = Path(__file__).parent / "qml"
@@ -44,18 +48,22 @@ def main() -> int:
     app.setDesktopFileName("de.ken.cutout")
     QQuickStyle.setStyle(control_style(sys.platform))
     session = SessionViewModel(load_model, ModelInstaller(MODEL, data_dir(), space_to_load))
-    engine = load_window(session)
+    updater = Updater(FEED_URL, version("cutout"), installer_name())
+    updates = UpdateViewModel(updater, data_dir())
+    engine = load_window(session, updates)
     if not engine.rootObjects():
         return 1
     session.loadModel()
+    updates.check_at_start()
     exit_code = app.exec()
-    if session.stop():
-        # A model call can take several seconds and cannot be interrupted. A normal exit would wait
-        # for it, or remove libraries that it still uses.
+    is_checking = updates.stop()
+    if session.stop() or is_checking:
+        # A model call or a server can take many seconds and cannot be interrupted. A normal exit
+        # would wait for them, or remove libraries that the model still uses.
         sys.stdout.flush()
         sys.stderr.flush()
         os._exit(exit_code)
-    # The window uses the session until it is gone.
+    # The window uses the view models until it is gone.
     del engine
     return exit_code
 
@@ -65,11 +73,11 @@ def control_style(platform: str) -> str:
     return {"darwin": "macOS", "win32": "FluentWinUI3"}.get(platform, "Fusion")
 
 
-def load_window(session: SessionViewModel) -> QQmlApplicationEngine:
-    """Open the main window for a session."""
+def load_window(session: SessionViewModel, updates: UpdateViewModel) -> QQmlApplicationEngine:
+    """Open the main window for a session. Only main looks for updates after that."""
     engine = QQmlApplicationEngine()
     engine.addImageProvider(PROVIDER_ID, session.tile_provider)
-    engine.setInitialProperties({"session": session})
+    engine.setInitialProperties({"session": session, "updates": updates})
     engine.load(QML_DIR / "Main.qml")
     return engine
 

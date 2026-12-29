@@ -1,13 +1,14 @@
 import QtQuick
 import QtQuick.Controls
 
-// A long Markdown text, such as a license, to read and scroll with the mouse or the keyboard.
+// A long text, such as a license, to read and scroll with the mouse or the keyboard.
 // It is a TextEdit in a frame, because the macOS style does not allow changes to its TextArea.
 Rectangle {
     id: root
 
-    required property string markdown
-    property string name: qsTr("License of the cutout model")
+    required property string text
+    property int textFormat: TextEdit.MarkdownText
+    required property string name
     // Gets the keys that scroll
     readonly property alias keyTarget: area
     // As in other apps, a click does not show where the focus is.
@@ -50,8 +51,8 @@ Rectangle {
             readOnly: true
             activeFocusOnTab: true
             wrapMode: TextEdit.Wrap
-            textFormat: TextEdit.MarkdownText
-            text: root.markdown
+            textFormat: root.textFormat
+            text: root.text
             color: palette.text
             selectionColor: palette.highlight
             selectedTextColor: palette.highlightedText

@@ -37,18 +37,18 @@ AppDialog {
     }
 
     // One text, so that all of it can be scrolled in a small window
-    contentItem: LicenseText {
-        id: licenseText
+    contentItem: LongText {
+        id: aboutText
 
         name: qsTr("About Cutout and the cutout model")
-        markdown: [root.introduction, root.markdown].join("\n\n---\n\n")
+        text: [root.introduction, root.markdown].join("\n\n---\n\n")
     }
 
     footer: DialogButtonBox {
         padding: 16
         topPadding: 0
         // The keys that the button does not use scroll the text, without a click on it first.
-        Keys.forwardTo: licenseText.keyTarget
+        Keys.forwardTo: aboutText.keyTarget
 
         DialogButton {
             id: closeButton
