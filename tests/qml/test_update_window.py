@@ -4,7 +4,7 @@ import os
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from itertools import pairwise
 from pathlib import Path
 
@@ -104,8 +104,10 @@ def setup(qtbot: QtBot, tmp_path: Path) -> Iterator[Setup]:
 def browser() -> Iterator[Browser]:
     browser = Browser()
     schemes = ("https", "http", "file")
+    # The type stub asks for bytes, which PySide does not accept.
+    set_handler: Callable[[str, QObject, str], None] = getattr(QDesktopServices, "setUrlHandler")  # noqa: B009
     for scheme in schemes:
-        QDesktopServices.setUrlHandler(scheme, browser, "open")  # pyright: ignore[reportArgumentType]
+        set_handler(scheme, browser, "open")
     yield browser
     for scheme in schemes:
         QDesktopServices.unsetUrlHandler(scheme)
