@@ -20,6 +20,7 @@
 - A right click on a photo in the list opens a menu that shows its file in the file manager, copies its name or clears the list. The new commands are also in the Edit menu
 - Installers for macOS, Windows and Linux, which need no admin rights. Uninstalling on Windows also removes the cutout model
 - An icon, which is also shown in "About"
+- The app looks for a newer version at each start and shows it in the status line, with the changes and a link to the download page. "Check for updates at start" in the Help menu switches this off
 - [Dev] Project scaffold with an empty main window
 - [Dev] Standalone app build with Nuitka for macOS, Windows and Linux
 - [Dev] GitHub tests and builds the app on all platforms, installs it from its installer, and uses it with real key events on Windows and Linux

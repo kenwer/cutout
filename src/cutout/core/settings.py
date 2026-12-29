@@ -7,7 +7,7 @@ from typing import cast
 
 # packaging/cutout.iss deletes both files.
 SETTINGS_NAME = "settings.json"
-_PART_NAME = f".{SETTINGS_NAME}.part"
+PART_NAME = f".{SETTINGS_NAME}.part"
 
 
 @dataclass(frozen=True)
@@ -42,6 +42,6 @@ def load_settings(folder: Path) -> Settings:
 def save_settings(folder: Path, settings: Settings) -> None:
     """Write the settings. Raises an OSError, and then the old ones are still there."""
     folder.mkdir(parents=True, exist_ok=True)
-    part = folder / _PART_NAME
+    part = folder / PART_NAME
     part.write_text(json.dumps(asdict(settings), indent=2) + "\n", encoding="utf-8")
     part.replace(folder / SETTINGS_NAME)

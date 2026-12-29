@@ -105,7 +105,7 @@ def browser() -> Iterator[Browser]:
     browser = Browser()
     schemes = ("https", "http", "file")
     for scheme in schemes:
-        QDesktopServices.setUrlHandler(scheme, browser, b"open")
+        QDesktopServices.setUrlHandler(scheme, browser, "open")  # pyright: ignore[reportArgumentType]
     yield browser
     for scheme in schemes:
         QDesktopServices.unsetUrlHandler(scheme)

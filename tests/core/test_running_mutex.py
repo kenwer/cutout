@@ -8,6 +8,8 @@ import pytest
 from cutout.core.model_file import MODEL_NAME
 from cutout.core.model_installer import PART_NAME
 from cutout.core.running_mutex import MUTEX_NAME
+from cutout.core.settings import PART_NAME as SETTINGS_PART_NAME
+from cutout.core.settings import SETTINGS_NAME
 
 SETUP_SCRIPT = Path(__file__).parents[2] / "packaging" / "cutout.iss"
 HOLD = "from cutout.core.running_mutex import hold_running_mutex; hold_running_mutex(); "
@@ -25,7 +27,7 @@ def test_uninstalling_only_deletes_files_that_the_app_has_made() -> None:
     entries = re.findall(r'^Type: (\w+); Name: "(.+)"$', section[1], re.M)
     folder = r"{localappdata}\Cutout"
     cache = rf"{folder}\cache"
-    names = [MODEL_NAME, PART_NAME, f".{MODEL_NAME}.lock"]
+    names = [MODEL_NAME, PART_NAME, f".{MODEL_NAME}.lock", SETTINGS_NAME, SETTINGS_PART_NAME]
     assert entries == [
         *(("files", rf"{folder}\{name}") for name in names),
         ("files", rf"{cache}\qmlcache\*.qmlc"),

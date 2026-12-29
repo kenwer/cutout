@@ -6,6 +6,7 @@ Remove background in photos.
 - [About](#about)
 - [Features (planned)](#features-planned)
 - [Installation](#installation)
+- [Updates](#updates)
 - [Requirements](#requirements)
 - [Development](#development)
 - [Changelog](#changelog)
@@ -18,7 +19,7 @@ Remove background in photos.
 Cutout is a desktop application for macOS, Windows and Linux that will separate the object in a photo from its background. It is made for scientists who need cutouts of specimens (e.g. for identification sheets and publications).
 
 ## Features (planned)
--   **Local processing:** Photos never leave your computer, and the app works without an internet connection. Only the AI model has to be downloaded once (1.25 GB), or added from a file. The app asks before.
+-   **Local processing:** Photos never leave your computer, and the app works without an internet connection. It only uses the internet to download the AI model once (1.25 GB), after asking you, and to look for [updates](#updates), which you can switch off.
 -   **Open photos in batches:** JPEG, PNG, TIFF and HEIF, including 10-bit HEIF.
 -   **Automatic cutouts:** Computed in the background, with soft edges and at the full size of the photo. See-through parts such as clear fins are cut out as solid.
 -   **Inspection:** Zoom in on a cutout, view it on a checkerboard, white or black background, and compare it with the original photo.
@@ -36,7 +37,7 @@ Download the file for your computer from the [releases page](https://github.com/
 
 The files are added to a release one after the other. If yours is missing, try again later or take the previous release.
 
-To update Cutout, install the new version in the same way. The AI model and your photos stay where they are.
+To update Cutout, install the new version in the same way. The AI model and your photos stay where they are. See [Updates](#updates) for how you learn about new versions.
 
 **Cutout is not signed.** Certificates from Apple and Microsoft cost money, so macOS and Windows cannot tell who made the app, and warn you or block it. They do this with every unsigned app, also with harmful ones. So only go on if you trust this project and have downloaded the file from the page above. On a managed computer, your IT department may have to allow it.
 
@@ -62,6 +63,13 @@ chmod +x Cutout-linux-*.AppImage
 ./Cutout-linux-*.AppImage
 ```
 There is no warning, but also no installation: the app is this one file, and it does not appear in the app menu.
+
+## Updates
+At each start, Cutout asks GitHub for the list of its versions. If there is a newer one for your computer, the status line says so. A click on it shows what is new and leads to the download page. Nothing is downloaded or installed without you. "Check for updates..." in the Help menu does the same at any time.
+
+GitHub sees your IP address, as with every page you open there, and can tell from the requested address that it is about Cutout. The request contains nothing else about you, your photos, your system or the version you have.
+
+To switch this off, open the Help menu and remove the check mark of "Check for updates at start". Everything else works without it.
 
 ## Requirements
 The model needs 1.25 GB of disk space. Macs need another 1.9 GB for a converted copy. For a computer without internet access, download [model.onnx](https://huggingface.co/ZhengPeng7/BiRefNet-V2-DIS5K/resolve/aac41a2f9b42a1a43b6b386f938c8dfbad41e91f/onnx/model.onnx) elsewhere and choose this file in the app.

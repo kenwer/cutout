@@ -31,7 +31,7 @@ uv run poe run
 | `uv run poe release --dry-run` | Show the steps of a [release](#make-a-release), without changing anything |
 
 ## Cutout model
-The model that computes the cutouts is not part of this repository. The app offers to download it, or to copy it from a file. It is stored as `BiRefNet-V2-DIS5K.onnx` in this folder, which can also contain a link to it:
+The model that computes the cutouts is not part of this repository. The app offers to download it, or to copy it from a file. It is stored as `BiRefNet-V2-DIS5K.onnx` in this folder, which can also contain a link to it. The settings are in `settings.json` in the same folder:
 
 | Platform | Folder |
 | --- | --- |
@@ -41,7 +41,7 @@ The model that computes the cutouts is not part of this repository. The app offe
 
 With the model in place, the tests also run it, which takes about 20 seconds and up to 8 GB of memory. Leave this out with `uv run poe test -m "not real_model"`. Without the model, this test is skipped.
 
-The tests of the download use a server on this computer. `tests/conftest.py` stops every connection of the tests to another one.
+The tests of the download and of the check for updates use a server on this computer. `tests/conftest.py` stops every connection of the tests to another one.
 
 On macOS, the app rewrites the model in memory at every start, so that CoreML can run all of it on the GPU, see `core/coreml_model.py`. CoreML keeps a converted copy (1.25 GB) in `~/Library/Caches/cutout/coreml`. macOS itself caches another 0.6 GB, for the packaged app in `~/Library/Caches/de.ken.cutout`. Both can be deleted at any time and are then made again.
 
@@ -88,7 +88,7 @@ The memory is the "peak memory footprint" of `/usr/bin/time -l`, which includes 
 | Workflow | Content |
 | --- | --- |
 | `test.yml` | Static checks and tests on all platforms |
-| `build.yml` | Builds the app and its installer on all platforms. New jobs then install it with `tools/smoke_test_installer.py`, which on Windows also updates and uninstalls it. `tools/drive_app.py` uses the installed app with real key events on Windows and Linux, checks its commands and takes pictures, light and dark. For a [release](#make-a-release), it also adds the installers to it |
+| `build.yml` | Builds the app and its installer on all platforms. New jobs then install it with `tools/smoke_test_installer.py`, which on Windows also updates and uninstalls it. `tools/drive_app.py` uses the installed app with real key events on Windows and Linux, checks its commands and takes pictures, light and dark. This includes a real check for updates on GitHub, with any result. For a [release](#make-a-release), it also adds the installers to it |
 
 They run on `main` and for pull requests. To try a change before that, push it to a branch that starts only what you need, and delete the branch afterwards:
 

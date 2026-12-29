@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from cutout.core.settings import SETTINGS_NAME, Settings, load_settings, save_settings
+from cutout.core.settings import PART_NAME, SETTINGS_NAME, Settings, load_settings, save_settings
 
 OFF = Settings(check_for_updates=False)
 
@@ -54,7 +54,7 @@ def test_settings_of_another_version(tmp_path: Path) -> None:
 
 def test_a_failure_keeps_the_old_settings(tmp_path: Path) -> None:
     save_settings(tmp_path, OFF)
-    (tmp_path / f".{SETTINGS_NAME}.part").mkdir()
+    (tmp_path / PART_NAME).mkdir()
 
     with pytest.raises(OSError):
         save_settings(tmp_path, Settings())
