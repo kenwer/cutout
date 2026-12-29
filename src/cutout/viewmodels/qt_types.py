@@ -10,6 +10,8 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QUrl
 
+from cutout.core.long_paths import real_path
+
 if TYPE_CHECKING:
     # The type stub of QEnum hides the type of the enum.
     def QEnum[T](enum: T) -> T: ...
@@ -20,7 +22,12 @@ else:
     from PySide6.QtCore import QEnum
     from PySide6.QtQml import QmlUncreatable
 
-__all__ = ["QEnum", "QmlUncreatable", "folder_url", "qml_name"]
+__all__ = ["QEnum", "QmlUncreatable", "chosen_path", "folder_url", "qml_name"]
+
+
+def chosen_path(url: QUrl) -> Path:
+    """Return the path of a file or folder from a dialog or a drop."""
+    return real_path(Path(url.toLocalFile()))
 
 
 def folder_url(folder: Path | None) -> QUrl:

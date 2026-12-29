@@ -18,6 +18,7 @@ from PIL.Image import Exif
 from pillow_heif import HeifColorPrimaries, HeifMatrixCoefficients, HeifTransferCharacteristics
 
 from cutout.core.color_profiles import nclx_profile
+from cutout.core.long_paths import error_reason, long_path
 
 MM_PER_INCH = 25.4
 # Pixels that cropping leaves around the visible part of a cutout
@@ -62,8 +63,8 @@ def photos_in_folder(folder: Path) -> list[Path]:
     with suppress(OSError):
         # macOS puts hidden files like ._DSC01234.HIF next to the photos on some drives.
         return sorted(
-            path
-            for path in folder.iterdir()
+            folder / path.name
+            for path in long_path(folder).iterdir()
             if path.suffix.lower() in PHOTO_SUFFIXES and not path.name.startswith(".")
         )
     return []
@@ -76,9 +77,9 @@ def read_image(path: Path) -> pyvips.Image:
     if the file cannot be read.
     """
     try:
-        data = path.read_bytes()
+        data = long_path(path).read_bytes()
     except OSError as error:
-        raise PhotoError(error.strerror or "The file cannot be opened") from error
+        raise PhotoError(error_reason(error, "The file cannot be opened")) from error
     if not data:
         raise PhotoError("The file is empty")
     is_heif = data[4:8] == _HEIF_SIGNATURE

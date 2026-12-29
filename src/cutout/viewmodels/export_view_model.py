@@ -11,8 +11,9 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtQml import QmlElement
 
 from cutout.core.exporter import Exporter, ExportJob, ExportPhase, ExportResult
+from cutout.core.long_paths import long_path
 from cutout.core.session import Session
-from cutout.viewmodels.qt_types import QmlUncreatable, folder_url
+from cutout.viewmodels.qt_types import QmlUncreatable, chosen_path, folder_url
 from cutout.viewmodels.workers import Workers
 
 QML_IMPORT_NAME = "Cutout"
@@ -65,7 +66,7 @@ class ExportViewModel(QObject):
     def chooseFolder(self, url: QUrl) -> None:
         """Remember the folder for this and the next exports."""
         if url.isLocalFile():
-            self._folder = Path(url.toLocalFile())
+            self._folder = chosen_path(url)
             self.changed.emit()
 
     @Slot(bool)
@@ -92,7 +93,7 @@ class ExportViewModel(QObject):
         """Show the folder of the last export in the file manager, and return whether it worked."""
         summary = self._exporter.summary
         # Without this check, Linux may report success for a folder that does not exist.
-        if not summary or not summary.folder.is_dir():
+        if not summary or not long_path(summary.folder).is_dir():
             return False
         return QDesktopServices.openUrl(QUrl.fromLocalFile(summary.folder))
 

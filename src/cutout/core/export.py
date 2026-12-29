@@ -10,6 +10,7 @@ from pathlib import Path
 from secrets import token_hex
 
 from cutout.core.image_files import CutoutError
+from cutout.core.long_paths import error_reason, long_path
 
 # Small enough to react quickly to canceling, also on a slow network drive
 _CHUNK_SIZE = 1 << 20
@@ -81,8 +82,8 @@ def plan_export(
             path = target.path
             if _name_key(path.name) in taken or path in open_photos:
                 continue
-            exists = path.exists(follow_symlinks=False)
-            if exists and not (replace_existing and path.is_file()):
+            exists = long_path(path).exists(follow_symlinks=False)
+            if exists and not (replace_existing and long_path(path).is_file()):
                 continue
             taken.add(_name_key(path.name))
             targets.append(replace(target, replaces=exists))
@@ -110,13 +111,13 @@ def write_export(
         finally:
             # If this fails too, the first error is the interesting one.
             with suppress(OSError):
-                temporary.unlink(missing_ok=True)
+                long_path(temporary).unlink(missing_ok=True)
     except OSError as error:
-        raise CutoutError(error.strerror or "The file cannot be written") from error
+        raise CutoutError(error_reason(error, "The file cannot be written")) from error
 
 
 def _write(path: Path, content: bytes, canceled: Callable[[], bool]) -> None:
-    with path.open("xb") as file:
+    with long_path(path).open("xb") as file:
         for start in range(0, len(content), _CHUNK_SIZE):
             if canceled():
                 raise ExportCanceledError
@@ -134,18 +135,18 @@ def _give_name(temporary: Path, target: ExportTarget, open_photos: OpenPhotos) -
         if path in open_photos:
             continue
         if candidate.replaces:
-            temporary.replace(path)
+            long_path(temporary).replace(long_path(path))
             return path
         # Renaming replaces an existing file on most systems. Creating an empty file first fails
         # if there is one, and unlike a hard link it works on every file system.
         try:
-            path.open("xb").close()
+            long_path(path).open("xb").close()
         except FileExistsError:
             continue
         try:
-            temporary.replace(path)
+            long_path(temporary).replace(long_path(path))
         except BaseException:
-            path.unlink(missing_ok=True)
+            long_path(path).unlink(missing_ok=True)
             raise
         return path
     raise AssertionError("There is always another number")
@@ -157,12 +158,12 @@ def _name_key(name: str) -> str:
 
 
 def _path_key(path: Path) -> str:
-    return _name_key(os.path.realpath(path))
+    return _name_key(os.path.realpath(long_path(path)))
 
 
 def _file_id(path: Path) -> tuple[int, int] | None:
     try:
-        status = path.stat()
+        status = long_path(path).stat()
     except OSError:
         return None
     return status.st_dev, status.st_ino

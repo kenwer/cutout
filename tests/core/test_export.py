@@ -266,8 +266,9 @@ def test_missing_folder(tmp_path: Path) -> None:
 
 def test_too_long_name(folder: Path) -> None:
     target = plan_one(Path("/a") / ("a" * 250 + ".jpg"), folder)
-    # What Windows answers to opening such a file
-    code = errno.EINVAL if sys.platform == "win32" else errno.ENAMETOOLONG
-    with pytest.raises(CutoutError, match=os.strerror(code)):
+    reason = os.strerror(errno.ENAMETOOLONG)
+    if sys.platform == "win32":
+        reason = "The file name is too long"
+    with pytest.raises(CutoutError, match=reason):
         write_export(NEW, target, OpenPhotos([]))
     assert content(folder) == {}

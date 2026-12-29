@@ -12,6 +12,7 @@ from PySide6.QtQml import QmlElement
 from cutout.core.cutout_engine import CutoutEngine, EngineProblem, try_load
 from cutout.core.file_manager import Revealed, reveal
 from cutout.core.image_files import PHOTO_SUFFIXES, photos_in_folder
+from cutout.core.long_paths import long_path
 from cutout.core.main_view import main_message
 from cutout.core.model_installer import ModelInstaller
 from cutout.core.session import Job, JobResult, Photo, PhotoState, Session
@@ -20,7 +21,7 @@ from cutout.viewmodels.export_view_model import ExportViewModel
 from cutout.viewmodels.model_view_model import ModelViewModel
 from cutout.viewmodels.photo_images import TileProvider
 from cutout.viewmodels.photo_list_model import PhotoListModel
-from cutout.viewmodels.qt_types import QEnum, QmlUncreatable, folder_url, qml_name
+from cutout.viewmodels.qt_types import QEnum, QmlUncreatable, chosen_path, folder_url, qml_name
 from cutout.viewmodels.workers import Workers
 
 QML_IMPORT_NAME = "Cutout"
@@ -104,11 +105,11 @@ class SessionViewModel(QObject):
     @Slot("QList<QUrl>")
     def open(self, urls: list[QUrl]) -> None:
         """Add photos and the photos in folders to the list."""
-        paths = [Path(url.toLocalFile()) for url in urls if url.isLocalFile()]
+        paths = [chosen_path(url) for url in urls if url.isLocalFile()]
         photos: list[Path] = []
         self._empty_folders = 0
         for path in paths:
-            if path.is_dir():
+            if long_path(path).is_dir():
                 found = photos_in_folder(path)
                 photos += found
                 self._empty_folders += not found

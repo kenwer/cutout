@@ -27,6 +27,7 @@ from cutout.core.export import (
     write_export,
 )
 from cutout.core.image_files import CutoutError, PhotoError, cutout_png, read_image
+from cutout.core.long_paths import error_reason, long_path
 from cutout.core.session import Failure, Photo, PhotoState, Session, file_version
 
 logger = logging.getLogger(__name__)
@@ -118,9 +119,9 @@ class PlanJob(ExportJob):
     def run(self) -> ExportResult:
         """Return an ExportPlan or a Failure."""
         try:
-            if not self.folder.is_dir():
+            if not long_path(self.folder).is_dir():
                 return Failure("The folder does not exist")
-            if not os.access(self.folder, os.W_OK):
+            if not os.access(long_path(self.folder), os.W_OK):
                 return Failure("The folder is write-protected")
             open_photos = OpenPhotos(self.photos)
             replacing, keeping = (
@@ -129,7 +130,7 @@ class PlanJob(ExportJob):
             )
             return ExportPlan(open_photos, replacing, keeping)
         except OSError as error:
-            return Failure(error.strerror or "The folder cannot be used")
+            return Failure(error_reason(error, "The folder cannot be used"))
         except Exception:
             logger.exception("Could not plan the export")
             return Failure("An unexpected error occurred")
@@ -160,7 +161,7 @@ class WriteJob(ExportJob):
 
     def _write(self) -> ExportResult:
         self._stop_if_canceled()
-        if not self.target.folder.is_dir():
+        if not long_path(self.target.folder).is_dir():
             # Do not read all other photos in vain, for example after a drive was unplugged.
             return Failure("The export folder no longer exists")
         try:
@@ -173,7 +174,7 @@ class WriteJob(ExportJob):
         except PhotoError as error:
             return Failure(_unreadable(str(error)))
         except OSError as error:
-            return Failure(_unreadable(error.strerror or str(error)))
+            return Failure(_unreadable(error_reason(error, "The file cannot be opened")))
         self._stop_if_canceled()
         try:
             content = cutout_png(image, self.mask.decompress(), crop=self.crop)

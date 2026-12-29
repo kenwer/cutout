@@ -19,6 +19,7 @@ from pathlib import Path
 from cutout.core.compressed_mask import CompressedMask
 from cutout.core.cutout_engine import CutoutEngine
 from cutout.core.image_files import PhotoError, read_image, srgb_pixels
+from cutout.core.long_paths import error_reason, long_path
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +128,7 @@ class LoadJob(Job):
         except PhotoError as error:
             return Failure(str(error))
         except OSError as error:
-            return Failure(error.strerror or "The file cannot be opened")
+            return Failure(error_reason(error, "The file cannot be opened"))
         except Exception:
             logger.exception("Could not load a photo")
             return Failure("An unexpected error occurred")
@@ -346,14 +347,14 @@ class Session:
 
 def file_version(path: Path) -> tuple[int, int]:
     """Return a value that changes when a file is written again. Raises OSError."""
-    status = path.stat()
+    status = long_path(path).stat()
     return status.st_mtime_ns, status.st_size
 
 
 def _file_id(path: Path) -> tuple[int, int] | None:
     """Return what all names of a file have in common, such as links and other capitalization."""
     try:
-        status = path.stat()
+        status = long_path(path).stat()
     except OSError:
         return None
     # Some file systems have no numbers for their files.

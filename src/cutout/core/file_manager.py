@@ -6,6 +6,8 @@ import sys
 from enum import Enum, auto
 from pathlib import Path
 
+from cutout.core.long_paths import long_path
+
 # The file manager may have to start first.
 _MAX_WAIT_SECONDS = 30
 
@@ -21,7 +23,7 @@ class Revealed(Enum):
 
 def reveal(path: Path, platform: str = sys.platform) -> Revealed:
     """Select a file in the file manager. This can take a while, so not on the GUI thread."""
-    if not path.is_file():
+    if not long_path(path).is_file():
         return Revealed.MISSING
     try:
         result = subprocess.run(
