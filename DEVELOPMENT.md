@@ -88,7 +88,7 @@ The memory is the "peak memory footprint" of `/usr/bin/time -l`, which includes 
 | Workflow | Content |
 | --- | --- |
 | `test.yml` | Static checks and tests on all platforms |
-| `build.yml` | Builds the app and its installer on all platforms. New jobs then install it with `tools/smoke_test_installer.py`, which on Windows also updates and uninstalls it. `tools/drive_app.py` uses the installed app with real key events on Windows and Linux, checks its commands and takes pictures, light and dark. This includes a real check for updates on GitHub, with any result. For a [release](#make-a-release), it also adds the installers to it |
+| `build.yml` | Builds the app and its installer on all platforms. New jobs then install it with `tools/smoke_test_installer.py`, which on Windows also updates and uninstalls it. `tools/drive_app.py` uses the installed app with real key events on Windows and Linux, checks its commands and takes pictures, light and dark. This includes a real check for updates on GitHub, with any result. On Windows, it also tries photos in long paths, for which it changes settings of the system. For a [release](#make-a-release), it also adds the installers to it |
 
 They run on `main` and for pull requests. To try a change before that, push it to a branch that starts only what you need, and delete the branch afterwards:
 
