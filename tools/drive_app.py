@@ -46,6 +46,7 @@ LONG_FOLDERS = [f"{number} {'long name ' * 9}{number}" for number in range(3)]
 LONG_PHOTOS = {"ant.png": (0xDC, 0xC4, 0xD0), "bee.png": (0xD0, 0xDC, 0xC4)}
 LONG_PHOTOS |= {"cicada.png": (0xC4, 0xDC, 0xD8), "fly.png": (0xD4, 0xC4, 0xDC)}
 CHANGED = (0xE4, 0xD8, 0xB0)
+WITH_SHORT_NAME = "photo with a long name.png"
 TIMEOUT = 60
 
 if sys.platform == "win32":
@@ -232,17 +233,15 @@ if sys.platform == "win32":
             set_short_names(photos, name == "short")
             folder = photos.joinpath(name, *LONG_FOLDERS)
             with_prefix(folder).mkdir(parents=True)
-            for photo, background in LONG_PHOTOS.items():
+            for photo, background in {**LONG_PHOTOS, WITH_SHORT_NAME: CHANGED}.items():
                 Image.new("RGB", (900, 600), background).save(with_prefix(folder / photo))
             folders.append(folder)
-        name = "a photo with a long name.png"
-        Image.new("RGB", (900, 600), CHANGED).save(with_prefix(folders[0] / name))
         # In a new process, because Windows reads the setting only once in each.
         code = "import sys; open(sys.argv[1])"
         test = [sys.executable, "-c", code, folders[1] / "ant.png"]
         result = subprocess.run(test, capture_output=True, text=True)
         expect("FileNotFoundError" in result.stderr, "Windows refuses long paths")
-        return folders[0] / name, folders[1]
+        return folders[0] / WITH_SHORT_NAME, folders[1]
 
 else:
 
