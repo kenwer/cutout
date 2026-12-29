@@ -53,6 +53,21 @@ if sys.platform == "win32":
         USER32.EnumWindows(add, 0)
         return titles
 
+    def can_finish() -> bool:
+        """Return whether Setup shows its last page, which has a button to finish."""
+        texts: list[str] = []
+
+        @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+        def add(window: int, _: int) -> bool:
+            if USER32.IsWindowVisible(window):
+                text = ctypes.create_unicode_buffer(200)
+                USER32.GetWindowTextW(window, text, len(text))
+                texts.append(text.value)
+            return True
+
+        USER32.EnumChildWindows(USER32.GetForegroundWindow(), add, 0)
+        return "&Finish" in texts
+
 elif sys.platform == "darwin":
     import Quartz  # pyright: ignore[reportMissingImports]
 
@@ -228,8 +243,8 @@ def test_windows(setup: Path, pictures: Path) -> None:
         picture("setup-1")
         press("Return")
         wait_until(uninstaller.exists, "the files are copied")
-        # The last page comes a moment after the last file.
-        time.sleep(10)
+        # The uninstaller is not the last file. On a slow computer, the others take much longer.
+        wait_until(can_finish, "the last page of Setup is shown")
         picture("setup-2")
         press("Return")
         check_window("after the installation")
