@@ -195,6 +195,17 @@ def test_windows(setup: Path, pictures: Path) -> None:
                     found = entry
         return found
 
+    @contextmanager
+    def setup_window() -> Iterator[subprocess.Popen[bytes]]:
+        with subprocess.Popen([setup]) as process:
+            try:
+                yield process
+            except BaseException:
+                picture("setup-stopped")
+                # Otherwise it would wait for an answer until the job is canceled.
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)])
+                raise
+
     # Files that are not from the app are never deleted.
     with tempfile.TemporaryDirectory() as other:
         photo = Path(other) / "photo.jpg"
@@ -212,7 +223,7 @@ def test_windows(setup: Path, pictures: Path) -> None:
     settings.write_text('{"check_for_updates": false}')
 
     # As a user does it, with the window of the installer
-    with subprocess.Popen([setup]) as process:
+    with setup_window() as process:
         wait_until(lambda: any(t.startswith("Setup - ") for t in window_titles()), "Setup opens")
         picture("setup-1")
         press("Return")
@@ -230,7 +241,7 @@ def test_windows(setup: Path, pictures: Path) -> None:
     expect(entry["DisplayIcon"] == str(program), "the list of installed apps has the app")
 
     # Again, while the app runs
-    with subprocess.Popen([setup]) as process:
+    with setup_window() as process:
         wait_until(lambda: "Setup" in window_titles(), "Setup asks to close the app")
         picture("setup-running")
         press("Escape")
