@@ -24,7 +24,7 @@ _ENTRY = re.compile(r"\s*[-*+] +(.*)")
 _INLINE = re.compile(
     r"`(?P<code>[^`\n]+)`"
     r"|\*\*(?P<bold>[^*\n]+)\*\*"
-    r"|\[(?P<text>[^\[\]\n]+)\]\((?P<target>[^\s()]+)\)"
+    r"|\[(?P<text>[^\[\]\n]+)\]\((?P<target>[^\s<>\"()]+)\)"
     r"|(?P<address>https://[^\s<>\"'`*()\[\]]+)"
 )
 

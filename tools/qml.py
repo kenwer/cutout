@@ -26,6 +26,16 @@ QML_DIR = ROOT / "src" / "cutout" / "qml"
 VIEWMODEL_DIR = ROOT / "src" / "cutout" / "viewmodels"
 BUILD_DIR = ROOT / "build"
 MODULE = "Cutout"
+# For a version that does not exist
+NOTES = """### Added
+
+- Leave photos out of the export with a checkbox in the list
+- Export as TIFF, with the same bit depth as the photo
+
+### Fixed
+
+- Photos on a network drive open again after the drive was disconnected
+"""
 # pyside6-metaobjectdump writes these Python types as they are. PySide converts them like this.
 QT_TYPES = {"float": "double", "list": "QList<QVariant>"}
 
@@ -131,12 +141,13 @@ def screenshot() -> int:
     from PySide6.QtQuick import QQuickWindow
     from PySide6.QtQuickControls2 import QQuickStyle
     from PySide6.QtTest import QTest
+    from releases import feed, no_updates, release, updates_from
 
     from cutout.app import control_style, load_window
     from cutout.core.cutout_engine import CutoutEngine
     from cutout.core.model_file import MODEL, ModelMissingError, ModelVersion
     from cutout.core.model_installer import ModelInstaller
-    from cutout.viewmodels import PhotoListModel, SessionViewModel
+    from cutout.viewmodels import PhotoListModel, SessionViewModel, UpdateViewModel
 
     app = QGuiApplication([])
     offscreen = app.platformName() == "offscreen"
@@ -149,11 +160,14 @@ def screenshot() -> int:
     PhotoState = PhotoListModel.State
 
     def open_window(
-        load: Callable[[], CutoutEngine], installer: ModelInstaller | None = None
+        load: Callable[[], CutoutEngine],
+        installer: ModelInstaller | None = None,
+        updates: UpdateViewModel | None = None,
     ) -> tuple[SessionViewModel, QQuickWindow]:
         session = SessionViewModel(load, installer or no_installer())
-        engine = load_window(session, updates or no_updates())
-        opened.append((session, engine))
+        updates = updates or no_updates()
+        engine = load_window(session, updates)
+        opened.append((session, updates, engine))
         window = engine.rootObjects()[0]
         assert isinstance(window, QQuickWindow)
         session.loadModel()
@@ -185,7 +199,7 @@ def screenshot() -> int:
         raise ModelMissingError("The cutout model is missing")
 
     # Keeps the windows open
-    opened: list[tuple[SessionViewModel, QQmlApplicationEngine]] = []
+    opened: list[tuple[SessionViewModel, UpdateViewModel, QQmlApplicationEngine]] = []
     with tempfile.TemporaryDirectory() as folder:
         beetle, plate, notes, moth, wasp = paths = [
             Path(folder) / name
@@ -306,7 +320,26 @@ def screenshot() -> int:
             wait(exporter, hasSummary=True)
             save(session, window, f"{name}-summary")
             session.stop()
-    for _, window_engine in opened:
+        for name, size in {"update": (960, 640), "update-small": (640, 400)}.items():
+            with run_server() as server:
+                updates = updates_from(server.url, Path(folder) / name)
+                session, window = open_window(model_missing, updates=updates)
+                window.resize(*size)
+                for result, content in {
+                    "latest": feed(),
+                    "failed": b"",
+                    "available": feed(release("0.4.0", NOTES), release("0.3.0", NOTES)),
+                }.items():
+                    server.content = content
+                    trigger(window, "Check for updates...")
+                    phase = UpdateViewModel.Phase[result.title()]
+                    wait(updates, phase=phase)
+                    save(session, window, f"{name}-{result}")
+                    press_button(window, "Not now" if result == "available" else "Close")
+                save(session, window, f"{name}-status-line")
+                updates.stop()
+                session.stop()
+    for *_, window_engine in opened:
         window_engine.deleteLater()
     app.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     return 0

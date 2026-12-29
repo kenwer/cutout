@@ -49,6 +49,9 @@ Type: filesandordirs; Name: "{app}\*"
 Type: files; Name: "{localappdata}\Cutout\BiRefNet-V2-DIS5K.onnx"
 Type: files; Name: "{localappdata}\Cutout\.BiRefNet-V2-DIS5K.onnx.part"
 Type: files; Name: "{localappdata}\Cutout\.BiRefNet-V2-DIS5K.onnx.lock"
+; See settings.py
+Type: files; Name: "{localappdata}\Cutout\settings.json"
+Type: files; Name: "{localappdata}\Cutout\.settings.json.part"
 ; What Qt keeps to open the window faster
 Type: files; Name: "{localappdata}\Cutout\cache\qmlcache\*.qmlc"
 Type: dirifempty; Name: "{localappdata}\Cutout\cache\qmlcache"

@@ -28,6 +28,7 @@ from pytestqt.qtbot import QtBot
 from cutout.core.cutout_engine import CutoutEngine
 from cutout.core.model_file import MODEL_NAME, ModelDamagedError, ModelMissingError
 from cutout.core.model_installer import CHUNK_SIZE, PART_NAME, ModelInstaller
+from cutout.core.settings import Settings, save_settings
 from cutout.viewmodels import SessionViewModel
 
 Key = Qt.Key
@@ -413,6 +414,7 @@ def report_connections(event, arguments):
         print(event, flush=True)
 
 app.MODEL = model_at(url)
+app.FEED_URL = url
 app.data_dir = lambda: folder
 app.space_to_load = lambda: 0
 app.load_model = FakeEngine if task == "cutout" else missing
@@ -476,6 +478,9 @@ def test_closing_ends_a_download_and_removes_the_file(setup: Setup, tmp_path: Pa
     assert [path.suffix for path in folder.iterdir()] == [".lock"]
 
 
-def test_no_connection_is_opened_with_the_model_in_place(setup: Setup, tmp_path: Path) -> None:
+def test_no_connection_is_opened_with_the_model_and_without_the_check(
+    setup: Setup, tmp_path: Path
+) -> None:
+    save_settings(tmp_path, Settings(check_for_updates=False))
     assert run_app("cutout", setup.server.url, tmp_path, setup.photo) == ["cutout"]
     assert not setup.server.requests

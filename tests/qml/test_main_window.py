@@ -57,6 +57,7 @@ from PySide6.QtQml import QQmlExpression, QQmlProperty, qmlContext
 from PySide6.QtQuick import QQuickItem, QQuickWindow
 from PySide6.QtTest import QTest
 from pytestqt.qtbot import QtBot
+from releases import no_updates
 
 from cutout.app import load_window
 from cutout.core.cutout_engine import CutoutEngine
@@ -108,7 +109,8 @@ def open_window(qtbot: QtBot) -> Iterator[OpenWindow]:
 
     def open_with(load: Callable[[], CutoutEngine]) -> Main:
         session = SessionViewModel(load, no_installer())
-        engine = load_window(session)
+        updates = no_updates()
+        engine = load_window(session, updates)
         window = engine.rootObjects()[0]
         assert isinstance(window, QQuickWindow)
         view = window.findChild(ViewTransformModel)
@@ -117,6 +119,7 @@ def open_window(qtbot: QtBot) -> Iterator[OpenWindow]:
         def close() -> None:
             window.close()
             session.stop()
+            updates.stop()
             engine.deleteLater()
             QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 

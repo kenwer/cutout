@@ -9,6 +9,7 @@ not for your own. The app has no option or code for this: only what is on the sc
 """
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -37,7 +38,7 @@ MENUS = {
         *("Background", "Zoom in", "Zoom out", "Fit", "100%"),
         *("Previous photo", "Next photo", "Next failed photo"),
     ],
-    "h": ["Get the model", "About"],
+    "h": ["Get the model", "Check for updates", "Check for updates at start", "About"],
 }
 TIMEOUT = 60
 
@@ -191,6 +192,17 @@ def wait_until(condition: Callable[[], bool], what: str) -> None:
         time.sleep(0.2)
 
 
+def read_settings() -> str:
+    """Return the content of the file, see model_file.py for its folder."""
+    if sys.platform == "win32":
+        folder = Path(os.environ["LOCALAPPDATA"]) / "Cutout"
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
+        folder = Path(base) / "cutout"
+    path = folder / "settings.json"
+    return path.read_text() if path.exists() else ""
+
+
 def draw_photos(folder: Path) -> None:
     """Make a photo, and a folder with another one and a file that is not a photo."""
     # The folder is not the one of the first photo, where the dialog of Windows starts. It would
@@ -308,12 +320,18 @@ class Session:
         # A dialog makes the rest of the window darker.
         gray = PHOTO_AREA[self.scheme]
         self.save("empty")
-        for command in MENUS["h"]:
+        # The check asks the real GitHub. The dialog opens whatever comes out of it.
+        for command in ("Get the model", "Check for updates", "About"):
             self.choose(command)
             expect(not self.shows(gray), f"the dialog of {command}")
             self.save(command)
             press("Escape")
             expect(self.shows(gray), "no dialog")
+
+        # It is on in the first run, and the second one starts with what the first one has saved.
+        self.choose("Check for updates at start")
+        checks = json.dumps(self.scheme != "light")
+        wait_until(lambda: checks in read_settings(), f"the settings say {checks}")
 
         self.open("Add photos", photos / "beetle.png")
         expect(self.shows(beetle), "the beetle")

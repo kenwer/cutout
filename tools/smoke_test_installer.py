@@ -164,7 +164,7 @@ def test_windows(setup: Path, pictures: Path) -> None:
     local = Path(os.environ["LOCALAPPDATA"])
     folder, data = local / "Programs" / "Cutout", local / "Cutout"
     program, uninstaller = folder / "Cutout.exe", folder / "unins000.exe"
-    model = data / "BiRefNet-V2-DIS5K.onnx"
+    model, settings = data / "BiRefNet-V2-DIS5K.onnx", data / "settings.json"
     start_menu = Path(os.environ["APPDATA"]) / "Microsoft/Windows/Start Menu/Programs/Cutout.lnk"
     silent = ["/VERYSILENT", "/SUPPRESSMSGBOXES"]
     if folder.exists() or data.exists():
@@ -207,6 +207,10 @@ def test_windows(setup: Path, pictures: Path) -> None:
     expect([path.name for path in folder.iterdir()] == ["photo.jpg"], "its content is unchanged")
     shutil.rmtree(folder)
 
+    # As if the user had switched off the check for updates
+    data.mkdir()
+    settings.write_text('{"check_for_updates": false}')
+
     # As a user does it, with the window of the installer
     with subprocess.Popen([setup]) as process:
         wait_until(lambda: any(t.startswith("Setup - ") for t in window_titles()), "Setup opens")
@@ -243,7 +247,6 @@ def test_windows(setup: Path, pictures: Path) -> None:
     subprocess.run([program, "--self-test"], check=True, timeout=TIMEOUT)
 
     # An update as the app will do it, with a model and a link in the folder of the app to another
-    data.mkdir(exist_ok=True)
     model.write_text("the cutout model")
     old = folder / "from-an-older-version.txt"
     with tempfile.TemporaryDirectory() as other, running(program) as app:
@@ -263,6 +266,7 @@ def test_windows(setup: Path, pictures: Path) -> None:
         expect(photo.exists(), "the folder behind the link is unchanged")
     check_window("in the new version")
     expect(model.read_text() == "the cutout model", "the update kept the model")
+    expect("false" in settings.read_text(), "the update kept the settings")
 
     # Uninstalling, first while the app runs
     subprocess.run([uninstaller, *silent])
@@ -273,8 +277,10 @@ def test_windows(setup: Path, pictures: Path) -> None:
     for path in (note, own):
         path.write_text("a file of the user")
     expect(any(data.glob("cache/*")), "Qt has made its cache")
+    (data / ".settings.json.part").write_text("left by a crash")
     uninstall()
     expect(not model.exists(), "the model is gone")
+    expect(not settings.exists(), "the settings are gone")
     print(*data.rglob("*"), sep="\n")
     expect([*data.iterdir()] == [note], "another file next to it is unchanged")
     expect([*folder.iterdir()] == [own], "another file in the folder of the app too")

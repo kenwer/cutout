@@ -58,6 +58,8 @@ ALWAYS = {
     "Add folder...",
     "Quit",
     "Background",
+    "Check for updates...",
+    "Check for updates at start",
     "About",
     NEXT_BACKGROUND,
     *CHOICES,
@@ -289,6 +291,7 @@ def test_clearing_the_list_ends_the_original(menus: Menus) -> None:
         (["&Edit", "Clear list"], "Clear the list?"),
         (["&File", "Export..."], "Export all cutouts as PNG"),
         (["&Help", "About"], "Close"),
+        (["&Help", "Check for updates..."], "The check for updates failed"),
     ],
 )
 def test_no_command_is_available_while_a_dialog_is_open(
