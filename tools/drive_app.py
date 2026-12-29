@@ -533,6 +533,8 @@ class Session:
             self.settle()
             press("Tab")
             press("Return")
+            # The menus only open after the question is gone.
+            self.save("cleared")
 
             start, *steps = folder.parents[len(LONG_FOLDERS) - 1], *LONG_FOLDERS
             self.open("Add photos", start, *steps, "ant.png")
